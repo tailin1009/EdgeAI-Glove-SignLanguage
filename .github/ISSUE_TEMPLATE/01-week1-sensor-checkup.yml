@@ -1,0 +1,109 @@
+name: "📊 [第1周] 传感器体检与数据摸底提交单"
+description: "零门槛网页提交：直接贴入 sensor_checkup.py 生成的图表与统计结果，按 D-C-A-I 框架完成分析"
+title: "[Week01-传感器体检] 姓名 - 简要一句话结论"
+labels: ["week-01", "data-analysis", "needs-review"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 填表须知（带 `*` 为必填项）
+        1. **无需会 Git 命令**，直接在下方文本框里按 `Ctrl + V` 粘贴 `output/` 里的 PNG 图片即可自动上传！
+        2. **严禁空话**（如“数据有点抖”“模型不够好”），所有判断必须附带具体数字和对应图表。
+        3. **发现问题是好事**：讲清一个真实漂移/噪声原因，比假装数据完美更有价值。
+
+  - type: input
+    id: student_info
+    attributes:
+      label: 1. 汇报人姓名与分工角色
+      description: 例如：张三（软件/数据分析组）或 李四（软硬联调组）
+      placeholder: "姓名（分工）"
+    validations:
+      required: true
+
+  - type: input
+    id: hardware_info
+    attributes:
+      label: 2. 当前数据来源的 STM32 型号、传感器清单与标称采样率
+      placeholder: "例如：STM32F407 + 5路弯曲电阻分压 + MPU6050，标称采样率 50Hz，静态手语 5 类"
+    validations:
+      required: true
+
+  - type: textarea
+    id: stats_table
+    attributes:
+      label: 3. 通道基础统计概览（贴入 summary_stats.csv 核心内容 + 手势样本数）
+      description: 写清包含哪几个静态手势、每类多少帧、以及各通道的最小/最大值与极差。
+      placeholder: |
+        - 手势类别与帧数：手势1 (120帧)、手势2 (120帧)...
+        - 极差最大通道：yaw（极差 94.6 deg）
+        - 极差最小通道：v_pinky（极差 0.47 V），两者相差 202 倍
+        - 缺失值总数 / 疑似毛刺点数：0 / 7
+    validations:
+      required: true
+
+  - type: textarea
+    id: fig1_fig2_analysis
+    attributes:
+      label: 4. 【图 1 & 图 2】原始波形与静态手势可分性分析（直接粘贴图片）
+      description: 粘贴 fig1_gesture_overview.png 和 fig2_gesture_separability.png，并按 D-A-I 填写分析。
+      value: |
+        **在此粘贴图 1 和图 2：**
+        (把图片拖到这里或 Ctrl+V 粘贴)
+
+        - **【D · 定量现象】**：样本最多与最少手势比值为 ___ 倍；图 2 中箱体最重叠（未来最易认混）的一对手势是 ___ 与 ___。
+        - **【A · 物理归因】**：为什么这两类手势重叠，或波形上为何出现毛刺？（从手指弯曲、手掌姿态或传感器贴合角度解释）
+        - **【I · 下周动作】**：
+    validations:
+      required: true
+
+  - type: textarea
+    id: fig3_analysis
+    attributes:
+      label: 5. 【图 3】量纲跨度与通道相关性分析（直接粘贴图片）
+      description: 粘贴 fig3_scale_and_correlation.png，说明它对后续 PyTorch MLP 与 STM32 部署的影响。
+      value: |
+        **在此粘贴图 3：**
+        (把图片拖到这里或 Ctrl+V 粘贴)
+
+        - **【D · 现象】**：最大与最小跨度通道相差 ___ 倍；是否存在高度相关(|r|>0.85)的冗余通道？___
+        - **【A · 对 MLP 与 STM32 的影响】**：不归一化直接训练 MLP 会怎样？导出 ONNX 部署到 STM32 后预处理端必须同步做什么？
+    validations:
+      required: true
+
+  - type: textarea
+    id: fig4_fig5_analysis
+    attributes:
+      label: 6. 【图 4 & 图 5】静止 60 秒漂移、丢帧与重复佩戴一致性分析（直接粘贴图片）
+      description: 粘贴 fig4_static_drift_sampling.png 和 fig5_rewear_consistency.png；若本周暂未补采，请写明补采日期。
+      value: |
+        **在此粘贴图 4 和图 5：**
+        (把图片拖到这里或 Ctrl+V 粘贴)
+
+        - **【D · 静止体检】**：实测采样率 ___ Hz，丢帧率 ___%；静止 60 秒漂移最严重的通道是 ___（漂移了 ___ 单位）。
+        - **【D · 重戴体检】**：重复佩戴 5 次，轮次间均值极差是单次内部波动 σ 的 ___ 倍。
+        - **【A · 物理原因】**：为什么静止时速度/转向角仍在漂移？为什么重戴会有基线偏移？
+        - **【I · 改进假设】**：静态手语阶段是否保留该漂移通道？是否需要“开机 3 秒自然张手校准”？
+    validations:
+      required: true
+
+  - type: textarea
+    id: hardware_sync
+    attributes:
+      label: 7. 给硬件老师 / 硬件同学的 1~2 条具体反馈
+      placeholder: "例如：静止时速度通道持续漂移，建议下周确认固件能否直接输出 IMU 原始角速度；另外串口有 2% 丢帧，请排查发送阻塞。"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: redlines
+    attributes:
+      label: 8. 提交前五条红线自查（必须全部勾选，未达标将被老师打回）
+      options:
+        - label: 所有粘贴图片清晰可读，包含带物理单位的坐标轴和图例，无中文乱码。
+          required: true
+        - label: 全文用具体数字说话，没有出现“效果不错”“数据有点抖”等无数据支撑的模糊表述。
+          required: true
+        - label: 至少明确指出了 1~2 个真实数据缺陷或易混手势，并给出了物理层面的原因猜测。
+          required: true
+        - label: 已经提出了下周可通过对照实验验证的具体改进假设。
+          required: true

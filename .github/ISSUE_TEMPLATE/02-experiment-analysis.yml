@@ -1,0 +1,86 @@
+name: "🧪 [通用] 对照/消融实验与端侧评测分析单"
+description: "适用于第 2~12 周：数据预处理对照、MLP 训练与消融实验、ONNX/STM32 端侧实测分析"
+title: "[Exp-编号] 姓名 - 单变量改动与核心指标变化"
+labels: ["experiment", "needs-review"]
+body:
+  - type: dropdown
+    id: stage
+    attributes:
+      label: 1. 所属项目阶段
+      options:
+        - "Phase A - 第2周：规范建库与信号预处理对照"
+        - "Phase A - 第3~4周：PyTorch MLP 训练与消融/Bad Case分析"
+        - "Phase A - 第5~6周：ONNX 导出与 STM32Cube.AI 端侧实测"
+        - "Phase B - 第7~12周：动态连续手语升级与软硬联调"
+    validations:
+      required: true
+
+  - type: input
+    id: exp_id
+    attributes:
+      label: 2. 实验编号（需与 EXPERIMENT_LOG.md 中编号一致）
+      placeholder: "例如：Exp-03（静态MLP移除漂移通道消融）"
+    validations:
+      required: true
+
+  - type: textarea
+    id: hypothesis_and_control
+    attributes:
+      label: 3. 实验假设与控制变量说明（一次只改 1 个核心变量！）
+      value: |
+        - **本次验证的假设**：如果做 ___ 改动，预期指标 ___ 会提升，因为 ___。
+        - **本次唯一改变的变量**：___
+        - **保持完全不变的控制条件**：数据集版本 ___、划分方式（明确是否按人/按佩戴批次隔离）___、随机种子 ___。
+    validations:
+      required: true
+
+  - type: textarea
+    id: comparison_table
+    attributes:
+      label: 4. 【D & C】量化对比总表（必须有 Baseline 对照，禁止只报单个数字！）
+      description: 涉及端侧部署时，必须同时填入 STM32 Flash/RAM 占用与推理耗时。
+      value: |
+        | 实验组 | 同人/同次准确率 (%) | 跨佩戴/跨人准确率 (%) | Macro-F1 | STM32 Flash / RAM (KB) | 单次推理耗时 (ms) |
+        | :--- | :---: | :---: | :---: | :---: | :---: |
+        | Baseline (上版) | | | | | |
+        | 本次实验组 | | | | | |
+        | 变化量 (Δ) | | | | | |
+    validations:
+      required: true
+
+  - type: textarea
+    id: bad_case_analysis
+    attributes:
+      label: 5. 【A】混淆矩阵与 Bad Case 尸检归因（直接粘贴图表）
+      description: 粘贴混淆矩阵、Loss 曲线或误判样本的原始波形图，并从“硬件物理层 → 数据切分层 → 算法/量化层”逐层排查错因。
+      value: |
+        **在此粘贴核心图表（混淆矩阵 / 消融柱状图 / 误判样本波形）：**
+        (Ctrl+V 粘贴图片)
+
+        - **最严重的错判组合**：___ 被错判为 ___（共错 ___ 例）。
+        - **三层归因排查**：
+          1. 硬件/物理层原因：___
+          2. 数据/标注/切分层原因：___
+          3. 算法/归一化/INT8量化层原因：___
+    validations:
+      required: true
+
+  - type: textarea
+    id: next_step
+    attributes:
+      label: 6. 【I】结论与下一次可验证的迭代假设
+      placeholder: "基于本次归因，下一步实验计划改动什么？预期观察到什么指标变化？"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 7. 规范自查清单
+      options:
+        - label: 已明确说明训练/测试集划分方式，确认不存在重叠滑动窗口或同批次随机打乱导致的数据泄露。
+          required: true
+        - label: 已给出多次运行或交叉验证的均值 ± 标准差（或固定种子复现说明）。
+          required: true
+        - label: 已同步把本次实验结果登记到根目录的 EXPERIMENT_LOG.md（无论成功还是失败实验均需登记）。
+          required: true

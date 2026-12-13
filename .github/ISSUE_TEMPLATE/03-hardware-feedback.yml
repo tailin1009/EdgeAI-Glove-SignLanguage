@@ -1,0 +1,38 @@
+name: "🔧 [软硬协同] 硬件/固件/传感器问题反馈单"
+description: "软件分析发现丢帧、漂移、通道失灵或 STM32 资源瓶颈时，凭波形证据向硬件组发起联调"
+title: "[软硬联调] 问题简述（如：STM32串口丢帧 / 某手指电压接触异常）"
+labels: ["hardware-sync"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: 1. 问题类型
+      options:
+        - "传感器噪声 / 毛刺 / 接触不良"
+        - "采样率不稳定 / 串口丢帧"
+        - "信号漂移 / 固件解算输出字段调整（如速度、转向角、原始角速度）"
+        - "佩戴结构 / 传感器贴合一致性问题"
+        - "STM32 Flash / RAM / 推理耗时资源约束"
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 2. 数据与波形证据（严禁凭感觉提需求，必须贴图和数字！）
+      description: 请粘贴来自 sensor_checkup.py 或消融实验的波形/统计截图。
+      value: |
+        **问题定量描述**：（例如：静止 60 秒丢帧率 2.4%，最大间隔 60ms；或消融实验显示移除 velocity 后跨佩戴准确率反升 12%）
+
+        **波形/数据截图：**
+        (Ctrl+V 粘贴图片)
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 3. 建议的软硬协同方案（供硬件老师与软件老师共同拍板）
+      placeholder: "例如：建议固件端新增输出 IMU 原始三轴角速度 gx/gy/gz；软件端同步更新 DATA_PROTOCOL.md V1.1。"
+    validations:
+      required: true

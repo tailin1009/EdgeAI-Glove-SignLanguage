@@ -1,0 +1,30 @@
+# Python 缓存与虚拟环境
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# IDE 配置
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# 数据与脚本临时产出（防止误提交几十 MB 原始数据或重复生成图）
+data_demo/
+data_real/
+data_raw/
+output/
+*.csv
+!**/example_header.csv
+
+# 模型权重与构建大文件（导出结果请仅保留轻量定版或放网盘/Release）
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.hex
+*.elf
