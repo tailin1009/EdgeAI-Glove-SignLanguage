@@ -13,15 +13,15 @@ env/
 .DS_Store
 Thumbs.db
 
-# 数据与脚本临时产出（防止误提交几十 MB 原始数据或重复生成图）
+# 临时输出图与大数据缓存（放行第 1 周共享的 500 条教学总数据集！）
 data_demo/
 data_real/
 data_raw/
 output/
 *.csv
-!**/example_header.csv
+!weeks/week01_sensor_checkup/data/sign_dataset_v1.csv
 
-# 模型权重与构建大文件（导出结果请仅保留轻量定版或放网盘/Release）
+# 模型权重与构建大文件
 *.pt
 *.pth
 *.ckpt

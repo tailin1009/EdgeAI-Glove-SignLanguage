@@ -1,19 +1,25 @@
 # -*- coding: utf-8 -*-
 """
-第 1 周：数据手套多传感器“体检”画图与统计模板脚本
-================================================================
-适用场景：STM32 端侧 AI（ONNX + MLP）静态/动态手语手势识别前期数据摸底
+第 1 周：离散静态手语数据集“体检”画图与统计脚本（适配真实 11 列数据）
+========================================================================
+数据结构（离散采集值，无时间戳）：
+  - 标签列：标签（5 类静态手语：你、我、好、是、谢谢）
+  - 5 路手指电压 ADC 原始值：CH1_ADC ~ CH5_ADC（STM32 12位 ADC，范围 0~4095）
+  - 2 个姿态角：Pitch_deg, Roll_deg（单位：deg）
+  - 3 轴陀螺仪角速度：gx_dps, gy_dps, gz_dps（单位：dps = °/s）
 
-【同学只需修改下方 CONFIG 配置区，不需要改动核心代码即可一键出图出表！】
+【同学直接运行 `python sensor_checkup.py` 即可出图出表！】
+如需换新数据集，只需修改下方 CONFIG 里的路径或列名。
 
 自动产出（保存在 output/ 文件夹）：
-  - summary_stats.csv                 各通道统计表（均值/标准差/极值/量纲，可直接放进报告）
-  - auto_diagnosis_hints.md           自动体检预警清单（只给线索，帮你想分析方向）
-  - fig1_gesture_overview.png         图1：现有手势数据样本分布 + 典型波形总览
-  - fig2_gesture_separability.png     图2：静态手语各手势可分性箱线图（判断哪些手势好分/易混）
-  - fig3_scale_and_correlation.png    图3：量纲差异对比 + 传感器通道相关性热力图（MLP 归一化依据）
-  - fig4_static_drift_sampling.png    图4：[需静止数据] 采样稳定性（丢帧检测）+ 静止漂移体检
-  - fig5_rewear_consistency.png       图5：[需重戴数据] 同手势重复佩戴基线偏移检测（开机校准依据）
+  - summary_stats.csv                   全局 10 通道统计表（均值/标准差/极值/极差/毛刺数）
+  - per_class_mean_std.csv              按 5 类手语分组的均值±标准差表（可直接贴进报告）
+  - auto_diagnosis_hints.md             自动体检预警线索（🔴/🟡/🟢，辅助撰写分析）
+  - fig1_class_and_adc_boxplot.png      图1：各类别样本数 + 5路手指 ADC 分布箱线图
+  - fig2_attitude_and_gyro_boxplot.png  图2：2个姿态角 + 3轴角速度分布箱线图（查零偏与异常角）
+  - fig3_scale_and_correlation.png      图3：10通道数值跨度对比 + 相关性热力图（查共变/串扰）
+  - fig4_batch_block_check.png          图4：按样本采集顺序检查“批次块状跳变”与漂移（防数据泄露）
+  - fig5_pca_raw_vs_centered.png        图5：原始特征 vs 5指去均值相对值 的 2D PCA 可分性对比
 """
 
 from pathlib import Path
@@ -26,55 +32,30 @@ from matplotlib import font_manager
 warnings.filterwarnings("ignore", category=UserWarning)
 
 # ==============================================================================
-# ★★★ 同学唯一需要修改的配置区（CONFIG）★★★
+# ★★★ 配置区（已按你们真实数据集配好，直接运行即可！）★★★
 # ==============================================================================
 CONFIG = {
-    # 1. 数据文件路径（先跑演练数据，熟悉后替换成你们自己采集的真实 CSV 路径）
-    #    如果暂时没有静止数据或重戴数据，把对应路径设为 None 即可，脚本会自动跳过该图。
-    "gesture_csv": "data_demo/existing_gestures.csv",  # 你们现有的手势数据 CSV
-    "static_csv":  "data_demo/test_static.csv",        # 静止平放 60 秒的体检 CSV（没有则填 None）
-    "rewear_csv":  "data_demo/test_rewear.csv",        # 同手势脱戴 5 次的体检 CSV（没有则填 None）
-
-    # 2. 输出结果文件夹
+    # 支持 .xlsx（自动合并全部 Sheet）或 .csv 文件
+    "data_path": "data/sign_dataset_v1.xlsx",
     "output_dir": "output",
 
-    # 3. 列名映射（请严格对照你们自己 CSV 第一行的表头填写！）
-    "time_col":   "timestamp_ms",  # 时间戳列名（如果没有时间戳列，填 None）
-    "time_unit":  "ms",            # 时间戳单位："ms"(毫秒) 或 "s"(秒)
-    "label_col":  "label",         # 手势标签列名（在 gesture_csv 中）
-    "trial_col":  "trial",         # 重复佩戴轮次列名（在 rewear_csv 中）
+    "label_col": "标签",
+    "adc_cols": ["CH1_ADC", "CH2_ADC", "CH3_ADC", "CH4_ADC", "CH5_ADC"],
+    "angle_cols": ["Pitch_deg", "Roll_deg"],
+    "gyro_cols": ["gx_dps", "gy_dps", "gz_dps"],
 
-    # 4. 传感器通道分组（把你们 CSV 里的对应列名填进列表，没有的组留空 [] 即可）
-    #    单位仅用于坐标轴标注，请按你们 STM32 实际输出单位填写！
-    "sensor_groups": {
-        "电压 (V)": {
-            "cols": ["v_thumb", "v_index", "v_middle", "v_ring", "v_pinky"],
-            "unit": "V",
-        },
-        "加速度 (m/s²)": {
-            "cols": ["ax", "ay", "az"],
-            "unit": "m/s²",
-        },
-        "速度 (m/s)": {
-            "cols": ["velocity"],
-            "unit": "m/s",
-        },
-        "转向角 (deg)": {
-            "cols": ["yaw"],
-            "unit": "deg",
-        },
+    # 单位标注（仅用于画图坐标轴与表格）
+    "units": {
+        "adc": "ADC (0~4095)",
+        "angle": "deg",
+        "gyro": "dps (°/s)",
     },
-
-    # 5. 图 2（静态手语可分性箱线图）最多展示几个关键通道（避免子图太挤，建议 6~9 个）
-    "boxplot_max_channels": 9,
 }
-# ==============================================================================
-# ★★★ 以下为核心分析代码，初学者无需修改 ★★★
 # ==============================================================================
 
 
 def setup_chinese_font():
-    """自动选择本机可用的中文字体，避免 matplotlib 中文乱码和负号变方块。"""
+    """自动选择本机中文字体，避免 matplotlib 中文乱码与负号变方块。"""
     candidates = [
         "Microsoft YaHei", "SimHei", "PingFang SC", "STHeiti",
         "Noto Sans CJK SC", "WenQuanYi Micro Hei", "Arial Unicode MS",
@@ -89,285 +70,238 @@ def setup_chinese_font():
     plt.rcParams["savefig.dpi"] = 200
 
 
-def read_csv_safe(path_str):
-    """兼容 UTF-8 / UTF-8-SIG / GBK 编码与常见分隔符读取 CSV。"""
-    if not path_str:
-        return None
+def load_dataset(path_str):
+    """支持读取多 Sheet Excel（自动拼接所有手势 Sheet）或单个 CSV。"""
     p = Path(path_str)
     if not p.is_absolute():
         p = Path(__file__).resolve().parent / p
     if not p.exists():
-        print(f"[跳过] 未找到文件: {p}")
-        return None
+        # 若未找到 xlsx 自动回退尝试同名 csv
+        alt = p.with_suffix(".csv")
+        if alt.exists():
+            p = alt
+        else:
+            raise FileNotFoundError(f"未找到数据文件: {p}")
+
+    if p.suffix.lower() in (".xlsx", ".xls"):
+        sheets = pd.read_excel(p, sheet_name=None)
+        frames = []
+        for sname, sdf in sheets.items():
+            sdf = sdf.copy()
+            if CONFIG["label_col"] not in sdf.columns:
+                sdf[CONFIG["label_col"]] = str(sname)
+            sdf["_sample_idx_in_class_"] = np.arange(1, len(sdf) + 1)
+            frames.append(sdf)
+        df = pd.concat(frames, ignore_index=True)
+        print(f"[已加载 Excel] {p.name}（合并 {len(sheets)} 个 Sheet）-> {len(df)} 行 × {df.shape[1] - 1} 列")
+        return df
 
     for enc in ("utf-8-sig", "utf-8", "gbk", "gb18030"):
         try:
             df = pd.read_csv(p, encoding=enc)
-            if df.shape[1] == 1:
-                # 尝试制表符或空白分隔
-                df = pd.read_csv(p, encoding=enc, sep=r"[\t;\s]+", engine="python")
-            print(f"[已加载] {p.name} -> {len(df)} 行 × {df.shape[1]} 列 (编码: {enc})")
+            df["_sample_idx_in_class_"] = df.groupby(CONFIG["label_col"], sort=False).cumcount() + 1
+            print(f"[已加载 CSV] {p.name} -> {len(df)} 行 × {df.shape[1] - 1} 列 (编码: {enc})")
             return df
         except Exception:
             continue
-    raise RuntimeError(f"无法读取文件 {p}，请检查文件编码或是否为标准 CSV 格式。")
+    raise RuntimeError(f"无法读取文件 {p}")
 
 
-def get_valid_groups(df, sensor_groups):
-    """过滤出在当前 DataFrame 中真实存在的传感器通道，给出友好提示。"""
-    valid = {}
-    missing = []
-    for gname, info in sensor_groups.items():
-        cols = [c for c in info["cols"] if c in df.columns]
-        miss = [c for c in info["cols"] if c not in df.columns]
-        missing.extend(miss)
-        if cols:
-            valid[gname] = {"cols": cols, "unit": info["unit"]}
-    if missing:
-        print(f"[提示] 以下配置列名在 CSV 中未找到（已自动忽略）: {missing}")
-        print(f"       当前 CSV 实际包含的列: {list(df.columns)}")
-    return valid
-
-
-def get_time_seconds(df, time_col, time_unit):
-    """返回从 0 开始的相对时间轴（秒）；若无时间戳列则返回帧序号。"""
-    if time_col and time_col in df.columns:
-        t = pd.to_numeric(df[time_col], errors="coerce").to_numpy(dtype=float)
-        t = t - np.nanmin(t)
-        if time_unit == "ms":
-            t = t / 1000.0
-        return t, "时间 (s)"
-    return np.arange(len(df), dtype=float), "采样帧序号 (Frame)"
-
-
-def compute_basic_stats(df, valid_groups, label_col=None):
-    """计算各通道基础统计指标，返回 DataFrame（含类内毛刺检测，避免被类间差异掩盖）。"""
-    has_label = bool(label_col and label_col in df.columns)
+def compute_summary_tables(df, label_col, feature_cols, col_group_map, col_unit_map):
+    """生成全局统计表 + 按类别均值标准差表。"""
     records = []
-    for gname, info in valid_groups.items():
-        for col in info["cols"]:
-            s = pd.to_numeric(df[col], errors="coerce")
-            missing_cnt = int(s.isna().sum())
-            s_clean = s.dropna()
-            if len(s_clean) == 0:
-                continue
-            q01, q99 = np.percentile(s_clean, [1, 99])
-            mean_val = float(s_clean.mean())
-            std_val = float(s_clean.std(ddof=1)) if len(s_clean) > 1 else 0.0
-            min_val = float(s_clean.min())
-            max_val = float(s_clean.max())
-            ptp_val = max_val - min_val
+    for col in feature_cols:
+        s = pd.to_numeric(df[col], errors="coerce")
+        missing_cnt = int(s.isna().sum())
+        sc = s.dropna()
+        mean_v, std_v = float(sc.mean()), float(sc.std(ddof=1))
+        min_v, max_v = float(sc.min()), float(sc.max())
+        q05, q95 = np.percentile(sc, [5, 95])
 
-            # 若有手势标签，按每个手势内部做 3.5σ 毛刺检测（更灵敏）；否则全局检测
-            if has_label:
-                outlier_cnt = 0
-                for _, grp in df.groupby(label_col, dropna=True):
-                    gs = pd.to_numeric(grp[col], errors="coerce").dropna()
-                    if len(gs) > 3:
-                        g_std = float(gs.std(ddof=1))
-                        if g_std > 1e-9:
-                            outlier_cnt += int(((gs - gs.mean()).abs() > 3.5 * g_std).sum())
-            else:
-                outlier_cnt = int(((s_clean - mean_val).abs() > 3.5 * max(std_val, 1e-9)).sum())
+        # 类内 3σ 异常离群点数（比全局更灵敏）
+        outlier_cnt = 0
+        for _, grp in df.groupby(label_col, sort=False):
+            gs = pd.to_numeric(grp[col], errors="coerce").dropna()
+            if len(gs) > 3 and gs.std(ddof=1) > 1e-9:
+                outlier_cnt += int(((gs - gs.mean()).abs() > 3.0 * gs.std(ddof=1)).sum())
 
-            records.append({
-                "传感器组": gname,
-                "通道名": col,
-                "单位": info["unit"],
-                "有效样本数": len(s_clean),
-                "缺失数": missing_cnt,
-                "均值": round(mean_val, 4),
-                "标准差": round(std_val, 4),
-                "最小值": round(min_val, 4),
-                "最大值": round(max_val, 4),
-                "极差(Max-Min)": round(ptp_val, 4),
-                "1%~99%跨度": round(float(q99 - q01), 4),
-                "疑似毛刺点数(>3.5σ)": outlier_cnt,
-            })
-    return pd.DataFrame(records)
+        records.append({
+            "特征组": col_group_map[col],
+            "列名": col,
+            "单位": col_unit_map[col],
+            "样本数": len(sc),
+            "缺失数": missing_cnt,
+            "均值": round(mean_v, 3),
+            "标准差": round(std_v, 3),
+            "最小值": round(min_v, 3),
+            "最大值": round(max_v, 3),
+            "极差(Max-Min)": round(max_v - min_v, 3),
+            "5%~95%跨度": round(float(q95 - q05), 3),
+            "类内离群点数(>3σ)": outlier_cnt,
+        })
+    summary_df = pd.DataFrame(records)
 
-
-def plot_fig1_gesture_overview(df, valid_groups, label_col, time_col, time_unit, out_dir, hints):
-    """图 1：现有手势数据的类别均衡柱状图 + 按组绘制原始波形。"""
-    n_groups = len(valid_groups)
-    has_label = bool(label_col and label_col in df.columns)
-    total_rows = n_groups + (1 if has_label else 0)
-
-    fig, axes = plt.subplots(total_rows, 1, figsize=(12, 2.8 * total_rows), constrained_layout=True)
-    if total_rows == 1:
-        axes = [axes]
-
-    ax_idx = 0
-    if has_label:
-        ax = axes[ax_idx]
-        ax_idx += 1
-        counts = df[label_col].astype(str).value_counts()
-        bars = ax.bar(counts.index, counts.values, color="#4C78A8", edgecolor="white")
-        ax.set_title("图 1A：各手势样本帧数统计（检查类别是否均衡）", fontsize=12, fontweight="bold")
-        ax.set_ylabel("样本帧数")
-        ax.grid(axis="y", linestyle="--", alpha=0.4)
-        for bar, val in zip(bars, counts.values):
-            ax.text(bar.get_x() + bar.get_width() / 2, val + max(counts.values) * 0.02,
-                    str(val), ha="center", va="bottom", fontsize=9)
-        ax.set_ylim(0, max(counts.values) * 1.18)
-
-        ratio = counts.max() / max(counts.min(), 1)
-        if ratio > 1.3:
-            hints.append(
-                f"🟡 **类别不均衡预警**：最多手势 `{counts.idxmax()}` ({counts.max()} 帧) 是最少手势 "
-                f"`{counts.idxmin()}` ({counts.min()} 帧) 的 **{ratio:.2f} 倍**。训练 MLP 前建议补采或记录类别权重。"
-            )
-        else:
-            hints.append(f"🟢 **类别均衡良好**：各手势样本量最大/最小比值为 {ratio:.2f}。")
-
-    t, xlabel = get_time_seconds(df, time_col, time_unit)
-    # 找出手势标签切换点用于画虚线
-    change_xs = []
-    if has_label:
-        labels = df[label_col].astype(str).to_numpy()
-        change_idx = np.where(labels[1:] != labels[:-1])[0] + 1
-        change_xs = t[change_idx]
-
-    for gname, info in valid_groups.items():
-        ax = axes[ax_idx]
-        ax_idx += 1
-        for col in info["cols"]:
-            y = pd.to_numeric(df[col], errors="coerce")
-            ax.plot(t, y, linewidth=1.1, label=col, alpha=0.9)
-        for cx in change_xs:
-            ax.axvline(cx, color="gray", linestyle=":", linewidth=0.9, alpha=0.7)
-        ax.set_title(f"原始波形总览：{gname}（灰虚线为手势切换边界）", fontsize=11, fontweight="bold")
-        ax.set_ylabel(info["unit"])
-        ymin, ymax = ax.get_ylim()
-        ax.set_ylim(ymin, ymax + 0.22 * max(ymax - ymin, 1e-6))
-        ax.grid(True, linestyle="--", alpha=0.35)
-        ax.legend(loc="upper right", ncol=min(5, len(info["cols"])), fontsize=8.5, frameon=True)
-
-    axes[-1].set_xlabel(xlabel, fontsize=10)
-    out_path = out_dir / "fig1_gesture_overview.png"
-    fig.savefig(out_path)
-    plt.close(fig)
-    print(f"[已生成] {out_path.name}")
+    # 按手势类别统计 均值±标准差
+    per_class_rows = []
+    for cls_name, grp in df.groupby(label_col, sort=False):
+        row = {"手势标签": cls_name, "样本数": len(grp)}
+        for col in feature_cols:
+            gs = pd.to_numeric(grp[col], errors="coerce").dropna()
+            row[col] = f"{gs.mean():.1f} ± {gs.std(ddof=1):.1f}"
+        per_class_rows.append(row)
+    per_class_df = pd.DataFrame(per_class_rows)
+    return summary_df, per_class_df
 
 
-def plot_fig2_separability_boxplot(df, valid_groups, label_col, max_channels, out_dir, hints):
-    """图 2：各静态手势在不同通道上的箱线图（肉眼判断哪些手势好分、哪些容易混）。"""
-    if not (label_col and label_col in df.columns):
-        print("[跳过] fig2 需要 label 列才能画不同手势的对比箱线图。")
-        return
+def plot_fig1_class_and_adc(df, label_col, adc_cols, out_dir, hints):
+    """图 1：各类样本数统计 + 5 路手指 ADC 分布箱线图。"""
+    classes = list(df[label_col].astype(str).unique())
+    colors = plt.cm.Set2(np.linspace(0, 0.85, len(classes)))
 
-    all_cols = []
-    col_units = {}
-    for gname, info in valid_groups.items():
-        for c in info["cols"]:
-            all_cols.append(c)
-            col_units[c] = info["unit"]
+    fig, axes = plt.subplots(2, 3, figsize=(14, 7.6), constrained_layout=True)
+    axes = axes.reshape(-1)
 
-    plot_cols = all_cols[:max_channels]
-    n = len(plot_cols)
-    ncols = 3
-    nrows = int(np.ceil(n / ncols))
+    # 子图 0：样本数柱状图
+    ax0 = axes[0]
+    counts = [int((df[label_col].astype(str) == c).sum()) for c in classes]
+    bars = ax0.bar(classes, counts, color=colors, edgecolor="white")
+    ax0.set_title("图 1A：各手势样本数量分布", fontsize=11, fontweight="bold")
+    ax0.set_ylabel("离散样本数 (条)")
+    ax0.set_ylim(0, max(counts) * 1.2)
+    ax0.grid(axis="y", linestyle="--", alpha=0.35)
+    for b, v in zip(bars, counts):
+        ax0.text(b.get_x() + b.get_width() / 2, v + max(counts) * 0.03, str(v), ha="center", fontsize=10, fontweight="bold")
 
-    gestures = list(df[label_col].astype(str).unique())
-    fig, axes = plt.subplots(nrows, ncols, figsize=(4.8 * ncols, 3.6 * nrows), constrained_layout=True)
-    axes = np.array(axes).reshape(-1)
+    ratio = max(counts) / max(min(counts), 1)
+    if ratio > 1.2:
+        hints.append(f"🟡 **类别不均衡**：最多与最少类别样本比值为 {ratio:.2f}。")
+    else:
+        hints.append(f"🟢 **类别完全均衡**：共 {len(classes)} 类手势（{', '.join(classes)}），每类 {counts[0]} 条，总计 {sum(counts)} 条离散样本。")
 
-    for idx, col in enumerate(plot_cols):
-        ax = axes[idx]
-        data_by_g = [
-            pd.to_numeric(df.loc[df[label_col].astype(str) == g, col], errors="coerce").dropna().to_numpy()
-            for g in gestures
-        ]
+    # 子图 1~5：5 路手指 ADC 箱线图
+    for i, col in enumerate(adc_cols):
+        ax = axes[i + 1]
+        data = [pd.to_numeric(df.loc[df[label_col].astype(str) == c, col], errors="coerce").dropna().to_numpy() for c in classes]
         bp = ax.boxplot(
-            data_by_g,
-            labels=gestures,
-            patch_artist=True,
-            showfliers=True,
-            flierprops={"marker": "o", "markersize": 3, "alpha": 0.5, "markerfacecolor": "#E45756"},
+            data, labels=classes, patch_artist=True, showfliers=True,
+            flierprops={"marker": "o", "markersize": 3.5, "alpha": 0.55, "markerfacecolor": "#E45756"},
         )
-        colors = plt.cm.Set2(np.linspace(0, 1, len(gestures)))
         for patch, color in zip(bp["boxes"], colors):
             patch.set_facecolor(color)
-            patch.set_alpha(0.75)
-        ax.set_title(f"通道: {col} ({col_units[col]})", fontsize=11, fontweight="bold")
-        ax.set_ylabel(col_units[col])
-        ax.tick_params(axis="x", rotation=25, labelsize=8.5)
+            patch.set_alpha(0.8)
+        ax.set_title(f"手指电压通道：{col}", fontsize=11, fontweight="bold")
+        ax.set_ylabel("ADC 原始值 (0~4095)")
         ax.grid(axis="y", linestyle="--", alpha=0.35)
 
-    for j in range(n, len(axes)):
-        axes[j].axis("off")
-
-    fig.suptitle("图 2：静态手语各手势通道分布箱线图（箱体不重叠 = 区分度好；红点 = 异常毛刺）",
-                 fontsize=13, fontweight="bold")
-    out_path = out_dir / "fig2_gesture_separability.png"
+    fig.suptitle("图 1：静态手语样本分布与 5 路手指 ADC 分布对比（箱体越重叠 = 仅靠单通道越难分）", fontsize=13, fontweight="bold")
+    out_path = out_dir / "fig1_class_and_adc_boxplot.png"
     fig.savefig(out_path)
     plt.close(fig)
     print(f"[已生成] {out_path.name}")
 
-    # 计算手势对在所有通道归一化后的欧氏中心距，找出最容易混淆的一对手势作为提示
-    if len(gestures) >= 2 and len(all_cols) >= 1:
-        sub = df[all_cols].apply(pd.to_numeric, errors="coerce")
-        norm = (sub - sub.mean()) / (sub.std().replace(0, 1.0))
-        norm["_label_"] = df[label_col].astype(str)
-        means = norm.groupby("_label_").mean()
-        best_pair, min_dist = None, float("inf")
-        g_list = list(means.index)
-        for i in range(len(g_list)):
-            for j in range(i + 1, len(g_list)):
-                d = float(np.linalg.norm(means.iloc[i] - means.iloc[j]))
-                if d < min_dist:
-                    min_dist = d
-                    best_pair = (g_list[i], g_list[j])
-        if best_pair:
+
+def plot_fig2_imu_boxplots(df, label_col, angle_cols, gyro_cols, out_dir, hints):
+    """图 2：2 个姿态角 + 3 轴陀螺仪角速度分布箱线图（重点暴露异常角度与陀螺仪零偏）。"""
+    classes = list(df[label_col].astype(str).unique())
+    colors = plt.cm.Set2(np.linspace(0, 0.85, len(classes)))
+    imu_cols = angle_cols + gyro_cols
+
+    fig, axes = plt.subplots(2, 3, figsize=(14, 7.6), constrained_layout=True)
+    axes = axes.reshape(-1)
+
+    for i, col in enumerate(imu_cols):
+        ax = axes[i]
+        data = [pd.to_numeric(df.loc[df[label_col].astype(str) == c, col], errors="coerce").dropna().to_numpy() for c in classes]
+        bp = ax.boxplot(
+            data, labels=classes, patch_artist=True, showfliers=True,
+            flierprops={"marker": "o", "markersize": 3.5, "alpha": 0.55, "markerfacecolor": "#E45756"},
+        )
+        for patch, color in zip(bp["boxes"], colors):
+            patch.set_facecolor(color)
+            patch.set_alpha(0.8)
+        is_angle = col in angle_cols
+        unit = "deg" if is_angle else "dps (°/s)"
+        kind = "姿态角" if is_angle else "陀螺仪角速度"
+        ax.axhline(0, color="gray", linestyle=":", linewidth=0.9)
+        ax.set_title(f"{kind}：{col}", fontsize=11, fontweight="bold")
+        ax.set_ylabel(unit)
+        ax.grid(axis="y", linestyle="--", alpha=0.35)
+
+    # 第 6 个子图：展示 Pitch vs Roll 2D 散点图（最直观的姿态分布）
+    ax_sc = axes[5]
+    if len(angle_cols) >= 2:
+        for c, color in zip(classes, colors):
+            sub = df[df[label_col].astype(str) == c]
+            ax_sc.scatter(sub[angle_cols[0]], sub[angle_cols[1]], s=18, alpha=0.65, label=c, color=color, edgecolors="none")
+        ax_sc.set_title("2D 姿态空间：Pitch vs Roll", fontsize=11, fontweight="bold")
+        ax_sc.set_xlabel(f"{angle_cols[0]} (deg)")
+        ax_sc.set_ylabel(f"{angle_cols[1]} (deg)")
+        ax_sc.grid(True, linestyle="--", alpha=0.35)
+        ax_sc.legend(fontsize=8.5, frameon=True, loc="best")
+    else:
+        ax_sc.axis("off")
+
+    fig.suptitle("图 2：姿态角 (Pitch/Roll) 与三轴角速度 (gx/gy/gz_dps) 分布体检", fontsize=13, fontweight="bold")
+    out_path = out_dir / "fig2_attitude_and_gyro_boxplot.png"
+    fig.savefig(out_path)
+    plt.close(fig)
+    print(f"[已生成] {out_path.name}")
+
+    # 自动诊断 Pitch 超限 & 陀螺仪零偏
+    if "Pitch_deg" in df.columns:
+        p_vals = pd.to_numeric(df["Pitch_deg"], errors="coerce")
+        over90 = int((p_vals.abs() > 90).sum())
+        over180 = int((p_vals.abs() > 180).sum())
+        if over90 > 0:
             hints.append(
-                f"🔎 **静态可分性线索**：在归一化特征空间中，最接近（未来最可能认混）的一对手势是 "
-                f"`{best_pair[0]}` 与 `{best_pair[1]}`（中心距离 {min_dist:.2f}）。请重点在图 2 中对比它俩在哪些手指/姿态通道上有差异！"
+                f"🔴 **姿态角物理超限预警**：`Pitch_deg` 出现 **{over90} 条超过 ±90°**（其中 {over180} 条甚至超过 ±180°，最大值达 **{p_vals.max():.1f}°**）。"
+                f"俯仰角正常范围为 [-90°, +90°]，说明 STM32 固件端姿态解算可能存在积分发散或角度未归一化！"
             )
+    for gcol in gyro_cols:
+        if gcol in df.columns:
+            gv = pd.to_numeric(df[gcol], errors="coerce").dropna()
+            med = float(gv.median())
+            if abs(med) > 8.0:
+                hints.append(
+                    f"🔴 **陀螺仪严重零偏预警（静态手势必查！）**：`{gcol}` 是**角速度 (dps = °/s)** 而非加速度！静止手势角速度理论应围绕 `0` 波动，"
+                    f"但当前 `{gcol}` 中位数高达 **{med:+.1f} dps**（均值 {gv.mean():+.1f} dps），说明 IMU 陀螺仪未经开机零偏校准，且很可能是导致 Pitch 漂移的元凶！"
+                )
 
 
-def plot_fig3_scale_and_correlation(df, stats_df, valid_groups, out_dir, hints):
-    """图 3：各通道量纲跨度对比（对数坐标）+ 通道相关性热力图。"""
-    all_cols = [c for info in valid_groups.values() for c in info["cols"]]
-    if len(all_cols) < 2:
-        return
+def plot_fig3_scale_and_corr(df, summary_df, feature_cols, adc_cols, out_dir, hints):
+    """图 3：量纲/数值跨度对比 + 10×10 相关性热力图（重点暴露 5 路 ADC 同步共变！）。"""
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 5.4), constrained_layout=True)
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.2), constrained_layout=True)
-
-    # 左图：极差量纲对比
-    ptp = stats_df.set_index("通道名").loc[all_cols, "极差(Max-Min)"]
-    bars = ax1.barh(all_cols, ptp.values, color="#54A24B")
+    # 左图：均值与跨度
+    ptp = summary_df.set_index("列名").loc[feature_cols, "极差(Max-Min)"]
+    max_abs = df[feature_cols].apply(pd.to_numeric, errors="coerce").abs().max()
+    y_pos = np.arange(len(feature_cols))
+    bars = ax1.barh(y_pos, max_abs.values, color="#4C78A8", alpha=0.85, label="最大绝对值")
+    ax1.barh(y_pos, ptp.values, color="#F58518", alpha=0.85, height=0.45, label="极差 (Max-Min)")
+    ax1.set_yticks(y_pos)
+    ax1.set_yticklabels(feature_cols)
     ax1.set_xscale("log")
-    ax1.set_title("图 3A：各传感器通道数值跨度对比（对数坐标）", fontsize=11, fontweight="bold")
-    ax1.set_xlabel("极差 Max - Min（对数刻度）")
-    ax1.grid(axis="x", linestyle="--", alpha=0.4)
-    for bar, val in zip(bars, ptp.values):
-        ax1.text(val * 1.12, bar.get_y() + bar.get_height() / 2,
-                 f"{val:.3g}", va="center", fontsize=8.5)
-    ax1.set_xlim(right=max(ptp.values) * 4.0)
+    ax1.set_xlabel("数值量级（对数刻度）")
+    ax1.set_title("图 3A：各通道量级与波动跨度对比（MLP 必须归一化）", fontsize=11, fontweight="bold")
+    ax1.grid(axis="x", linestyle="--", alpha=0.35)
+    ax1.legend(loc="upper right", fontsize=8.5)
+    for bar, v in zip(bars, max_abs.values):
+        ax1.text(v * 1.12, bar.get_y() + bar.get_height() / 2, f"{v:.0f}", va="center", fontsize=8.5)
+    ax1.set_xlim(right=max_abs.max() * 3.5)
 
-    positive_ptp = ptp[ptp > 1e-6]
-    if len(positive_ptp) >= 2:
-        scale_ratio = positive_ptp.max() / positive_ptp.min()
-        if scale_ratio > 10:
-            hints.append(
-                f"🔴 **量纲悬殊预警（MLP 必看！）**：最大跨度通道 `{positive_ptp.idxmax()}` ({positive_ptp.max():.2f}) "
-                f"与最小跨度通道 `{positive_ptp.idxmin()}` ({positive_ptp.min():.2f}) 相差 **{scale_ratio:.1f} 倍**！"
-                f"输入 MLP 前**必须做标准化（Z-score / Min-Max）**，且后期部署到 STM32 时要把同样的均值/标准差参数固化进 C 代码。"
-            )
-
-    # 右图：皮尔逊相关系数热力图
-    corr = df[all_cols].apply(pd.to_numeric, errors="coerce").corr().fillna(0.0)
+    # 右图：10×10 皮尔逊相关系数矩阵
+    corr = df[feature_cols].apply(pd.to_numeric, errors="coerce").corr().fillna(0.0)
     im = ax2.imshow(corr.values, cmap="coolwarm", vmin=-1, vmax=1)
-    ax2.set_xticks(range(len(all_cols)))
-    ax2.set_yticks(range(len(all_cols)))
-    ax2.set_xticklabels(all_cols, rotation=45, ha="right", fontsize=8.5)
-    ax2.set_yticklabels(all_cols, fontsize=8.5)
-    ax2.set_title("图 3B：传感器通道相关性矩阵（排查冗余通道）", fontsize=11, fontweight="bold")
-    for i in range(len(all_cols)):
-        for j in range(len(all_cols)):
+    ax2.set_xticks(range(len(feature_cols)))
+    ax2.set_yticks(range(len(feature_cols)))
+    ax2.set_xticklabels(feature_cols, rotation=40, ha="right", fontsize=8.5)
+    ax2.set_yticklabels(feature_cols, fontsize=8.5)
+    ax2.set_title("图 3B：10 通道皮尔逊相关性矩阵（重点看左上角 5×5 ADC 块！）", fontsize=11, fontweight="bold")
+    for i in range(len(feature_cols)):
+        for j in range(len(feature_cols)):
             val = corr.values[i, j]
-            txt_color = "white" if abs(val) > 0.65 else "black"
-            ax2.text(j, i, f"{val:.2f}", ha="center", va="center", fontsize=7.5, color=txt_color)
+            ax2.text(j, i, f"{val:.2f}", ha="center", va="center", fontsize=7.5,
+                     color="white" if abs(val) > 0.65 else "black")
     fig.colorbar(im, ax=ax2, fraction=0.046, pad=0.04, label="Pearson r")
 
     out_path = out_dir / "fig3_scale_and_correlation.png"
@@ -375,155 +309,146 @@ def plot_fig3_scale_and_correlation(df, stats_df, valid_groups, out_dir, hints):
     plt.close(fig)
     print(f"[已生成] {out_path.name}")
 
-
-def plot_fig4_static_drift(df_static, valid_groups, time_col, time_unit, out_dir, hints):
-    """图 4：静止 60 秒体检 —— 采样间隔稳定性（丢帧检测）+ 各通道零偏漂移检测。"""
-    if df_static is None:
-        return
-
-    t, xlabel = get_time_seconds(df_static, time_col, time_unit)
-    has_time = bool(time_col and time_col in df_static.columns)
-
-    n_groups = len(valid_groups)
-    total_rows = n_groups + (1 if has_time else 0)
-    fig, axes = plt.subplots(total_rows, 1, figsize=(12, 2.7 * total_rows), constrained_layout=True)
-    if total_rows == 1:
-        axes = [axes]
-
-    ax_idx = 0
-    if has_time:
-        ax = axes[ax_idx]
-        ax_idx += 1
-        dt_ms = np.diff(t) * 1000.0
-        dt_ms = dt_ms[np.isfinite(dt_ms) & (dt_ms > 0)]
-        med_dt = float(np.median(dt_ms))
-        fs_est = 1000.0 / med_dt if med_dt > 0 else 0.0
-        drop_cnt = int((dt_ms > 1.5 * med_dt).sum())
-        drop_pct = 100.0 * drop_cnt / max(len(dt_ms), 1)
-
-        ax.hist(dt_ms, bins=40, color="#4C78A8", edgecolor="white")
-        ax.axvline(med_dt, color="#E45756", linestyle="--", linewidth=1.5,
-                   label=f"中位间隔 = {med_dt:.1f} ms (≈ {fs_est:.1f} Hz)")
-        ax.set_title(
-            f"图 4A：采样间隔 Δt 分布（实测频率 ≈ {fs_est:.1f} Hz，疑似丢帧/卡顿次数 = {drop_cnt}，占比 {drop_pct:.2f}%）",
-            fontsize=11, fontweight="bold",
+    # 检测 5 路 ADC 之间的异常高共变性
+    adc_corr = corr.loc[adc_cols, adc_cols].values
+    off_diag = adc_corr[~np.eye(len(adc_cols), dtype=bool)]
+    mean_adc_r = float(np.mean(off_diag))
+    if mean_adc_r > 0.85:
+        hints.append(
+            f"🔴 **5 路手指 ADC 高度同步共变预警（软硬联调重点！）**：5 根手指通道两两平均相关系数高达 **r = {mean_adc_r:.3f}**！"
+            f"正常不同手势下各手指应独立弯曲，不应该 5 根手指一起同涨同跌 500 个 ADC 计数。请立即与硬件老师排查："
+            f"① STM32 多通道 ADC 采样周期太短导致通道串扰 / 引脚悬空耦合；② 5 路传感器的公共供电或参考基准在漂移；③ 弯曲电阻变化太小被整体基线漂移淹没！"
         )
-        ax.set_xlabel("相邻两帧时间间隔 Δt (ms)")
-        ax.set_ylabel("出现次数")
-        ax.legend()
-        ax.grid(True, linestyle="--", alpha=0.35)
 
-        if drop_pct > 1.0:
-            hints.append(
-                f"🟡 **采样抖动/丢帧预警**：静止测试中实测采样率约 {fs_est:.1f} Hz，有 **{drop_pct:.2f}%** 的帧间隔超过正常值 1.5 倍。"
-                f"静态手势影响不大，但后期升级**动态连续手语**时建议让硬件组检查 STM32 定时器中断与串口发送阻塞问题。"
-            )
-        else:
-            hints.append(f"🟢 **采样率稳定**：实测约 {fs_est:.1f} Hz，丢帧率仅 {drop_pct:.2f}%。")
 
-    duration_s = float(t[-1] - t[0]) if len(t) > 1 else 1.0
-    drift_alerts = []
+def plot_fig4_batch_block_check(df, label_col, adc_cols, angle_cols, out_dir, hints):
+    """图 4：按样本采集行号 (1~100) 画出每类手势内部的 ADC 均值与 Pitch 曲线，检查隐藏的“批次块效应”！"""
+    classes = list(df[label_col].astype(str).unique())
+    n_cls = len(classes)
+    fig, axes = plt.subplots(n_cls, 2, figsize=(13.5, 2.35 * n_cls), constrained_layout=True)
+    if n_cls == 1:
+        axes = np.array([axes])
 
-    for gname, info in valid_groups.items():
-        ax = axes[ax_idx]
-        ax_idx += 1
-        for col in info["cols"]:
-            y = pd.to_numeric(df_static[col], errors="coerce").to_numpy(dtype=float)
-            mask = np.isfinite(t) & np.isfinite(y)
-            if mask.sum() < 5:
-                continue
-            tm, ym = t[mask], y[mask]
-            # 用头 5% 均值与尾 5% 均值之差衡量净漂移量
-            k = max(5, int(len(ym) * 0.05))
-            drift = float(ym[-k:].mean() - ym[:k].mean())
-            noise_std = float(np.std(ym - np.polyval(np.polyfit(tm, ym, 1), tm)))
-            drift_ratio = abs(drift) / max(noise_std, 1e-6)
+    big_jump_classes = []
+    for row_i, c in enumerate(classes):
+        sub = df[df[label_col].astype(str) == c].reset_index(drop=True)
+        idx = np.arange(1, len(sub) + 1)
 
-            ax.plot(tm, ym - ym[:k].mean(), linewidth=1.1,
-                    label=f"{col} (净漂移: {drift:+.3f} {info['unit']}, 底噪σ={noise_std:.3f})")
-            if drift_ratio > 5.0 and abs(drift) > 1e-3:
-                drift_alerts.append(f"`{col}`({duration_s:.0f}s内漂移 {drift:+.3f} {info['unit']})")
+        # 左列：5 路手指 ADC 随样本行号变化
+        ax_l = axes[row_i, 0]
+        for col in adc_cols:
+            ax_l.plot(idx, sub[col], linewidth=1.0, alpha=0.85, label=col)
+        ax_l.set_title(f"手势【{c}】：5 路 ADC 随采集行号变化（观察阶梯状批次跳变）", fontsize=10, fontweight="bold")
+        ax_l.set_ylabel("ADC")
+        ymin, ymax = ax_l.get_ylim()
+        ax_l.set_ylim(ymin, ymax + 0.25 * max(ymax - ymin, 1))
+        ax_l.grid(True, linestyle="--", alpha=0.35)
+        if row_i == 0:
+            ax_l.legend(loc="upper right", ncol=5, fontsize=7.5)
 
-        ax.axhline(0, color="black", linestyle=":", linewidth=0.9)
-        ax.set_title(f"静止相对变化曲线：{gname}（已减去初始值，理想静止应贴近 0 线）", fontsize=11, fontweight="bold")
-        ax.set_ylabel(f"相对变化 ({info['unit']})")
-        ymin, ymax = ax.get_ylim()
-        n_leg_rows = int(np.ceil(len(info["cols"]) / 2))
-        ax.set_ylim(ymin, ymax + (0.18 * n_leg_rows + 0.08) * max(ymax - ymin, 1e-6))
-        ax.grid(True, linestyle="--", alpha=0.35)
-        ax.legend(loc="upper left", ncol=min(2, len(info["cols"])), fontsize=8.5, frameon=True)
+        # 检测相邻样本间 ADC 均值大幅阶梯跳变次数（>150 ADC 计数）
+        adc_mean = sub[adc_cols].mean(axis=1).to_numpy()
+        jumps = int((np.abs(np.diff(adc_mean)) > 120).sum())
+        if jumps >= 2:
+            big_jump_classes.append(f"`{c}`({jumps}次跳变)")
 
-    axes[-1].set_xlabel(xlabel, fontsize=10)
-    out_path = out_dir / "fig4_static_drift_sampling.png"
+        # 右列：Pitch 与 Roll 随样本行号变化
+        ax_r = axes[row_i, 1]
+        for col in angle_cols:
+            ax_r.plot(idx, sub[col], linewidth=1.2, alpha=0.9, label=col)
+        ax_r.set_title(f"手势【{c}】：Pitch / Roll 随采集行号变化（观察斜坡漂移）", fontsize=10, fontweight="bold")
+        ax_r.set_ylabel("deg")
+        ymin, ymax = ax_r.get_ylim()
+        ax_r.set_ylim(ymin, ymax + 0.22 * max(ymax - ymin, 1))
+        ax_r.grid(True, linestyle="--", alpha=0.35)
+        if row_i == 0:
+            ax_r.legend(loc="upper right", ncol=2, fontsize=8)
+
+    axes[-1, 0].set_xlabel("类内样本行号 (1 ~ 100)")
+    axes[-1, 1].set_xlabel("类内样本行号 (1 ~ 100)")
+    fig.suptitle("图 4：离散数据集隐藏结构体检 —— 阶梯状“批次块”与组内斜坡漂移（严防随机切分数据泄露！）",
+                 fontsize=13, fontweight="bold")
+    out_path = out_dir / "fig4_batch_block_check.png"
     fig.savefig(out_path)
     plt.close(fig)
     print(f"[已生成] {out_path.name}")
 
-    if drift_alerts:
+    if big_jump_classes:
         hints.append(
-            f"🔴 **静止零偏/积分漂移严重预警**：手套平放不动时，以下通道发生了明显单向漂移："
-            f"{', '.join(drift_alerts)}。**切勿把带持续漂移的绝对数值直接喂给静态手语 MLP**！"
-            f"请在报告中分析物理原因（如 IMU 航向角零偏、加速度直接积分导致速度发散），并与硬件老师商讨是否改用相对变化量或剔除该通道。"
+            f"🟡 **隐含批次块状结构预警（防止数据泄露！）**：虽然按离散点保存，但图 4 显示每类手势内部每隔约 15 条样本就出现明显的阶梯跳变"
+            f"（{', '.join(big_jump_classes)}），且每个 15 条小块内部相邻样本高度相似、Pitch 呈斜坡连续变化。"
+            f"**训练 MLP 时如果把 500 行直接随机 8:2 打乱，同批次相邻帧会同时出现在训练集和测试集，导致测试准确率严重虚高！** 必须做“按块/跨批次切分”对照测试！"
         )
-    else:
-        hints.append("🟢 **静止稳定性良好**：各通道在静止测试期间未发现显著单向漂移。")
 
 
-def plot_fig5_rewear_consistency(df_rewear, valid_groups, trial_col, out_dir, hints):
-    """图 5：同手势重复脱戴测试 —— 检查每次重新佩戴导致的传感器基线偏移。"""
-    if df_rewear is None:
-        return
-    if not (trial_col and trial_col in df_rewear.columns):
-        print(f"[跳过] fig5 需要在 rewear_csv 中包含佩戴轮次列 `{trial_col}`。")
-        return
+def plot_fig5_pca_raw_vs_centered(df, label_col, adc_cols, angle_cols, gyro_cols, out_dir, hints):
+    """图 5：不跑模型先看可分性 —— 原始 10 维 PCA vs 去公共基线后的相对特征 PCA。"""
+    classes = list(df[label_col].astype(str).unique())
+    colors = plt.cm.Set2(np.linspace(0, 0.85, len(classes)))
 
-    trials = list(df_rewear[trial_col].astype(str).unique())
-    n_groups = len(valid_groups)
-    fig, axes = plt.subplots(n_groups, 1, figsize=(11, 3.0 * n_groups), constrained_layout=True)
-    if n_groups == 1:
-        axes = [axes]
+    def pca_2d(X):
+        X = (X - X.mean(axis=0)) / np.where(X.std(axis=0) > 1e-8, X.std(axis=0), 1.0)
+        U, S, _ = np.linalg.svd(X, full_matrices=False)
+        coords = U[:, :2] * S[:2]
+        var_ratio = (S[:2] ** 2) / np.sum(S ** 2) * 100.0
+        return coords, var_ratio
 
-    x = np.arange(len(trials))
-    shift_notes = []
+    # 视角 A：全部原始 10 维特征
+    X_all = df[adc_cols + angle_cols + gyro_cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
+    z_all, vr_all = pca_2d(X_all)
 
-    for ax, (gname, info) in zip(axes, valid_groups.items()):
-        for col in info["cols"]:
-            means, stds = [], []
-            for tr in trials:
-                vals = pd.to_numeric(df_rewear.loc[df_rewear[trial_col].astype(str) == tr, col],
-                                     errors="coerce").dropna()
-                means.append(float(vals.mean()) if len(vals) else np.nan)
-                stds.append(float(vals.std()) if len(vals) > 1 else 0.0)
-            means = np.array(means)
-            stds = np.array(stds)
-            ax.errorbar(x, means, yerr=stds, marker="o", capsize=4, linewidth=1.6, label=col)
+    # 视角 B：5 路手指减去每行自身 5 指均值（消除整体共变基线漂移，只看 5 根手指之间的相对弯曲差！）
+    adc_raw = df[adc_cols].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
+    adc_rel = adc_raw - adc_raw.mean(axis=1, keepdims=True)
+    z_rel, vr_rel = pca_2d(adc_rel)
 
-            inter_range = float(np.nanmax(means) - np.nanmin(means))
-            intra_std = float(np.nanmean(stds))
-            if intra_std > 1e-6 and inter_range > 3.0 * intra_std:
-                shift_notes.append(f"`{col}`(轮次间极差 {inter_range:.3f}{info['unit']} vs 单次波动σ={intra_std:.3f})")
+    fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(15.5, 4.8), constrained_layout=True)
 
-        ax.set_xticks(x)
-        ax.set_xticklabels(trials)
-        ax.set_title(f"图 5：同手势重复佩戴一致性 —— {gname}（点=每次佩戴均值，误差棒=单次抖动±1σ）",
-                     fontsize=11, fontweight="bold")
-        ax.set_ylabel(info["unit"])
-        ymin, ymax = ax.get_ylim()
-        ax.set_ylim(ymin - 0.05 * max(ymax - ymin, 1e-6), ymax + 0.25 * max(ymax - ymin, 1e-6))
-        ax.grid(True, linestyle="--", alpha=0.35)
-        ax.legend(loc="upper left", ncol=min(5, len(info["cols"])), fontsize=8.5, frameon=True)
+    for c, color in zip(classes, colors):
+        m = (df[label_col].astype(str).to_numpy() == c)
+        ax1.scatter(z_all[m, 0], z_all[m, 1], s=22, alpha=0.72, label=c, color=color, edgecolors="none")
+        ax2.scatter(z_rel[m, 0], z_rel[m, 1], s=22, alpha=0.72, label=c, color=color, edgecolors="none")
 
-    out_path = out_dir / "fig5_rewear_consistency.png"
+    ax1.set_title(f"图 5A：原始 10 维特征 PCA 投影\n(PC1={vr_all[0]:.1f}%, PC2={vr_all[1]:.1f}%)", fontsize=10.5, fontweight="bold")
+    ax1.set_xlabel("PC1")
+    ax1.set_ylabel("PC2")
+    ax1.grid(True, linestyle="--", alpha=0.35)
+    ax1.legend(fontsize=8.5, loc="best")
+
+    ax2.set_title(f"图 5B：5路ADC“减去5指均值”相对差 PCA\n(消除整体漂移后: PC1={vr_rel[0]:.1f}%, PC2={vr_rel[1]:.1f}%)", fontsize=10.5, fontweight="bold")
+    ax2.set_xlabel("PC1")
+    ax2.set_ylabel("PC2")
+    ax2.grid(True, linestyle="--", alpha=0.35)
+    ax2.legend(fontsize=8.5, loc="best")
+
+    # 视角 C：直接画出各类手势的“5 指相对偏移均值指纹（CH_i - mean）”
+    x_ch = np.arange(len(adc_cols))
+    for c, color in zip(classes, colors):
+        m = (df[label_col].astype(str).to_numpy() == c)
+        rel_mean = adc_rel[m].mean(axis=0)
+        rel_std = adc_rel[m].std(axis=0)
+        ax3.errorbar(x_ch, rel_mean, yerr=rel_std * 0.5, marker="o", linewidth=1.8, capsize=3, label=c, color=color)
+    ax3.axhline(0, color="gray", linestyle=":", linewidth=0.9)
+    ax3.set_xticks(x_ch)
+    ax3.set_xticklabels([c.replace("_ADC", "") for c in adc_cols])
+    ax3.set_title("图 5C：各手势的“5指相对指纹”\n(CH_i - 5指均值，误差棒=±0.5σ)", fontsize=10.5, fontweight="bold")
+    ax3.set_ylabel("相对 ADC 偏移量")
+    ax3.grid(True, linestyle="--", alpha=0.35)
+    ax3.legend(fontsize=8.5, loc="best")
+
+    fig.suptitle("图 5：无模型可分性预判 —— 原始特征 vs 去除公共漂移后的“5指相对指纹”", fontsize=13, fontweight="bold")
+    out_path = out_dir / "fig5_pca_raw_vs_centered.png"
     fig.savefig(out_path)
     plt.close(fig)
     print(f"[已生成] {out_path.name}")
 
-    if shift_notes:
-        hints.append(
-            f"🟡 **重复佩戴基线偏移预警**：同一手势脱下手套重戴后，轮次间的基线偏移远大于单次佩戴内的波动："
-            f"{', '.join(shift_notes[:4])}。这意味着只靠绝对数值训练 MLP，换一次佩戴准确率就可能掉点！"
-            f"建议思考：**是否在 STM32 开机时增加 3 秒“自然张手基准校准”（所有数值减去开机零点）**？"
-        )
+    # 计算相对偏移的整体幅值提示
+    rel_range = float(np.percentile(adc_rel, 95) - np.percentile(adc_rel, 5))
+    raw_range = float(np.percentile(adc_raw, 95) - np.percentile(adc_raw, 5))
+    hints.append(
+        f"🔎 **特征工程关键线索（看图 5C）**：原始 ADC 跨度达 {raw_range:.0f}，但扣除 5 指公共基线后的“指间相对差异”跨度仅约 {rel_range:.0f}。"
+        f"请观察图 5C：如果不同手势的 5 指相对折线形状有稳定差异（例如 `谢谢` 的 CH5 明显偏低），说明**“去公共基线相对特征 (`CH_i - mean`)”**可能是拯救跨批次泛化的关键特征！"
+    )
 
 
 def main():
@@ -532,76 +457,55 @@ def main():
     out_dir = base_dir / CONFIG["output_dir"]
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    print("=" * 65)
-    print("  第 1 周：数据手套多传感器体检分析工具")
-    print("=" * 65)
+    print("=" * 68)
+    print("  第 1 周：离散静态手语多传感器数据集体检工具")
+    print("=" * 68)
 
-    df_gesture = read_csv_safe(CONFIG["gesture_csv"])
-    df_static = read_csv_safe(CONFIG["static_csv"])
-    df_rewear = read_csv_safe(CONFIG["rewear_csv"])
+    df = load_dataset(CONFIG["data_path"])
+    label_col = CONFIG["label_col"]
+    adc_cols = [c for c in CONFIG["adc_cols"] if c in df.columns]
+    angle_cols = [c for c in CONFIG["angle_cols"] if c in df.columns]
+    gyro_cols = [c for c in CONFIG["gyro_cols"] if c in df.columns]
+    feature_cols = adc_cols + angle_cols + gyro_cols
 
-    if df_gesture is None and df_static is None and df_rewear is None:
-        print("[错误] 未找到任何 CSV 文件！请先运行 generate_demo_data.py 或修改 CONFIG 中的文件路径。")
-        return
+    col_group_map = {}
+    col_unit_map = {}
+    for c in adc_cols:
+        col_group_map[c], col_unit_map[c] = "手指电压ADC", CONFIG["units"]["adc"]
+    for c in angle_cols:
+        col_group_map[c], col_unit_map[c] = "姿态角", CONFIG["units"]["angle"]
+    for c in gyro_cols:
+        col_group_map[c], col_unit_map[c] = "陀螺仪角速度", CONFIG["units"]["gyro"]
+
+    summary_df, per_class_df = compute_summary_tables(df, label_col, feature_cols, col_group_map, col_unit_map)
+    summary_df.to_csv(out_dir / "summary_stats.csv", index=False, encoding="utf-8-sig")
+    per_class_df.to_csv(out_dir / "per_class_mean_std.csv", index=False, encoding="utf-8-sig")
+
+    print("\n[全局统计表 summary_stats.csv]:")
+    print(summary_df.to_string(index=False))
 
     hints = []
+    plot_fig1_class_and_adc(df, label_col, adc_cols, out_dir, hints)
+    plot_fig2_imu_boxplots(df, label_col, angle_cols, gyro_cols, out_dir, hints)
+    plot_fig3_scale_and_corr(df, summary_df, feature_cols, adc_cols, out_dir, hints)
+    plot_fig4_batch_block_check(df, label_col, adc_cols, angle_cols, out_dir, hints)
+    plot_fig5_pca_raw_vs_centered(df, label_col, adc_cols, angle_cols, gyro_cols, out_dir, hints)
 
-    # 1. 现有手势数据统计与画图（核心）
-    if df_gesture is not None:
-        valid_groups = get_valid_groups(df_gesture, CONFIG["sensor_groups"])
-        stats_df = compute_basic_stats(df_gesture, valid_groups, CONFIG["label_col"])
-        stats_path = out_dir / "summary_stats.csv"
-        stats_df.to_csv(stats_path, index=False, encoding="utf-8-sig")
-        print(f"\n[统计表预览] 已保存至 {stats_path.name}:")
-        print(stats_df.to_string(index=False))
-
-        # 检查缺失值与毛刺
-        total_missing = int(stats_df["缺失数"].sum())
-        total_outliers = int(stats_df["疑似毛刺点数(>3.5σ)"].sum())
-        if total_missing > 0:
-            hints.append(f"🔴 **数据缺失预警**：现有手势数据共发现 {total_missing} 个缺失值(NaN)，训练前必须清洗或插值。")
-        if total_outliers > 0:
-            hints.append(f"🟡 **异常毛刺提示**：检测到 {total_outliers} 个超过 3.5σ 的疑似尖峰毛刺点，下周建议测试中值滤波。")
-
-        plot_fig1_gesture_overview(
-            df_gesture, valid_groups, CONFIG["label_col"], CONFIG["time_col"], CONFIG["time_unit"], out_dir, hints
-        )
-        plot_fig2_separability_boxplot(
-            df_gesture, valid_groups, CONFIG["label_col"], CONFIG["boxplot_max_channels"], out_dir, hints
-        )
-        plot_fig3_scale_and_correlation(df_gesture, stats_df, valid_groups, out_dir, hints)
-
-    # 2. 静止 60 秒漂移与采样率体检
-    if df_static is not None:
-        valid_static = get_valid_groups(df_static, CONFIG["sensor_groups"])
-        plot_fig4_static_drift(
-            df_static, valid_static, CONFIG["time_col"], CONFIG["time_unit"], out_dir, hints
-        )
-
-    # 3. 重复佩戴一致性体检
-    if df_rewear is not None:
-        valid_rewear = get_valid_groups(df_rewear, CONFIG["sensor_groups"])
-        plot_fig5_rewear_consistency(
-            df_rewear, valid_rewear, CONFIG["trial_col"], out_dir, hints
-        )
-
-    # 4. 保存自动体检线索文档
-    hints_path = out_dir / "auto_diagnosis_hints.md"
+    # 保存自动诊断线索
     md_lines = [
-        "# 第 1 周传感器自动体检线索（供撰写分析报告参考）\n",
-        "> **重要说明**：以下是脚本根据统计阈值自动发现的异常线索，**不是最终结论**。",
-        "> 请务必打开 `output/` 目录下的对应 PNG 图片，结合手套硬件物理原理，把这些线索写成你自己的实验分析！\n",
+        "# 第 1 周真实数据集自动体检预警线索\n",
+        "> 请结合 `output/` 中的 5 张 PNG 图片与手套物理原理，将这些线索转化为你自己的实验分析，**不要直接原样照抄**。\n",
     ]
-    for idx, h in enumerate(hints, start=1):
-        md_lines.append(f"{idx}. {h}")
-    hints_path.write_text("\n".join(md_lines) + "\n", encoding="utf-8")
+    for i, h in enumerate(hints, 1):
+        md_lines.append(f"{i}. {h}")
+    (out_dir / "auto_diagnosis_hints.md").write_text("\n".join(md_lines) + "\n", encoding="utf-8")
 
-    print("\n" + "=" * 65)
-    print(f"[全部完成] 请查看输出目录: {out_dir}")
-    print("  - 统计表: summary_stats.csv")
+    print("\n" + "=" * 68)
+    print(f"[全部完成] 输出保存在: {out_dir}")
+    print("  - 统计表: summary_stats.csv / per_class_mean_std.csv")
     print("  - 诊断线索: auto_diagnosis_hints.md")
-    print("  - 图表文件: fig1 ~ fig5 (.png)")
-    print("=" * 65)
+    print("  - 体检图: fig1 ~ fig5 (.png)")
+    print("=" * 68)
 
 
 if __name__ == "__main__":

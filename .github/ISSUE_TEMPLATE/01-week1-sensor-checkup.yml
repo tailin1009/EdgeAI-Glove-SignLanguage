@@ -1,15 +1,15 @@
-name: "📊 [第1周] 传感器体检与数据摸底提交单（点这里交第1周作业）"
-description: "不需要会 Git！把脚本跑出来的 5 张图直接 Ctrl+V 贴进来，照着提示填空即可"
-title: "[第1周体检] 你的姓名 - 一句话总结你发现的最大问题"
+name: "📊 [第1周] 真实离散数据体检提交单（点这里交第1周作业）"
+description: "不需要会 Git！运行 sensor_checkup.py 后把 5 张图直接 Ctrl+V 贴进来，照着提示填空即可"
+title: "[第1周数据体检] 你的姓名 - 一句话总结你发现的最大问题"
 labels: ["week-01", "data-analysis", "needs-review"]
 body:
   - type: markdown
     attributes:
       value: |
-        ### 👋 同学填表 3 条小提示
-        1. **怎么放图片？** 直接把电脑 `output/` 文件夹里的 PNG 图**拖到下面的输入框里**（或复制图片后按 `Ctrl + V`），等 2 秒就会自动上传！
-        2. **每题怎么写？** 照着框里已经写好的填空模板把 `___` 换成你的真实数字和想法就行（实在不会可以先看仓库里的 `docs/WEEK01_EXAMPLE_ANSWER.md` 满分样例）。
-        3. **不要怕暴露数据缺点！** 找到 1 个真实的漂移、毛刺或易混手势，就是本周最高分！
+        ### 👋 填表 3 条小提示
+        1. **怎么放图片？** 把 `weeks/week01_sensor_checkup/output/` 里的 PNG 图**直接拖进对应输入框**（或复制后 `Ctrl + V`），等 2 秒自动上传！
+        2. **不要怕指出数据问题！** 这份真实数据里藏着好几个极具价值的硬件/采集隐患，**谁用数字和图把隐患挖得最准，谁本周分最高**！
+        3. **严禁空话**：不要写“数据有点抖”“可能数据太少”，每题必须抄出图里的具体数字并猜物理原因。
 
   - type: input
     id: student_info
@@ -19,27 +19,17 @@ body:
     validations:
       required: true
 
-  - type: input
-    id: dataset_basic
-    attributes:
-      label: "2. 你们手套硬件型号 & 这次体检的静态手语有哪几个？"
-      placeholder: "例如：STM32F407 + 5路电压 + MPU6050；本次共 5 个静态手势（数字1、数字2、数字3、点赞、握拳），标称 50Hz"
-    validations:
-      required: true
-
   - type: textarea
     id: fig1_section
     attributes:
-      label: "3. 【看图 1：样本数和原始波形】贴入 fig1_gesture_overview.png 并填空"
-      description: "重点看：哪个手势录太少？波形有没有突然飙飞的尖刺毛刺？"
+      label: "2. 【看图 1：样本数与 5 路手指 ADC】贴入 fig1_class_and_adc_boxplot.png 并填空"
+      description: "结合 summary_stats.csv 观察各类样本数与 CH1_ADC ~ CH5_ADC 分布"
       value: |
-        **👇 把 `fig1_gesture_overview.png` 拖到这里或 Ctrl+V 粘贴：**
+        **👇 粘贴 `fig1_class_and_adc_boxplot.png`：**
 
 
-        - **数字事实**：总共 ___ 类手势、___ 帧。最多的是 `___`（___ 帧），最少的是 `___`（___ 帧）。`summary_stats.csv` 显示缺失值有 ___ 个，疑似毛刺最多的通道是 `___`（___ 个）。
-        - **我猜的原因**：为什么会有毛刺或样本不均？（例如：某根手指焊点/走线接触抖动、或者手势切换瞬间没剪干净）
-          👉 答：
-        - **下周打算怎么改**：
+        - **数字事实**：共 ___ 类手势（`你/我/好/是/谢谢`），每类 ___ 条，缺失值 ___ 个。5 路手指 ADC 的数值大致落在 `___ ~ ___` 之间，存在大量向上翘起的离群红点。
+        - **观察结论**：单看图 1 里任意 1 根手指的箱子，5 类手势的重叠程度如何？（几乎完全重叠 / 分得很开）
           👉 答：
     validations:
       required: true
@@ -47,15 +37,15 @@ body:
   - type: textarea
     id: fig2_section
     attributes:
-      label: "4. 【看图 2：静态手势能不能分开】贴入 fig2_gesture_separability.png 并填空"
-      description: "重点看：哪两个手势的“箱子”上下叠在一起？以后最容易认错谁？"
+      label: "3. 【看图 2：姿态角与三轴角速度】贴入 fig2_attitude_and_gyro_boxplot.png 并填空"
+      description: "重点查：Pitch_deg 有没有超限？后三列 gx/gy/gz_dps 到底是什么物理量？谁存在严重零偏？"
       value: |
-        **👇 把 `fig2_gesture_separability.png` 拖到这里或 Ctrl+V 粘贴：**
+        **👇 粘贴 `fig2_attitude_and_gyro_boxplot.png`：**
 
 
-        - **最容易认混的一对手势**：我觉得 `___` 和 `___` 以后最容易认错，因为图 2 中它们在 `___` 通道的箱子几乎重合。
-        - **靠什么能把它俩区分开**：它俩在 `___`（如某根手指电压 / 某个加速度轴）上还有明显差别。
-        - **从手势动作解释原因**：为什么这两个手势数据很像？
+        - **异常发现 ①（姿态角）**：`Pitch_deg` 的最大/最小值分别为 ___° 和 ___°（正常俯仰角应在 ±90° 以内），有 ___ 条超限；在 `Pitch` 和 `Roll` 两个角里，把 5 类手势分得更开的是 `___`（例如 `我/好/谢谢` 集中在 ___° 附近，而 `你/是` 集中在 ___° 附近）。
+        - **异常发现 ②（角速度零偏）**：`gx/gy/gz_dps` 的物理单位是 `°/s`（陀螺仪角速度，不是加速度！）。做静态手势时角速度理论应接近 `0`，但图中 `___` 通道整体中位数严重偏离 0，偏到了 **___ dps**！
+        - **我猜的硬件/固件原因**：
           👉 答：
     validations:
       required: true
@@ -63,14 +53,15 @@ body:
   - type: textarea
     id: fig3_section
     attributes:
-      label: "5. 【看图 3：数值范围差多少倍】贴入 fig3_scale_and_correlation.png 并填空"
-      description: "重点看：图 3A 最大和最小通道差了多少倍？对后面训练 MLP 和烧录 STM32 有啥影响？"
+      label: "4. 【看图 3：量级差异与相关性热力图】贴入 fig3_scale_and_correlation.png 并填空"
+      description: "重点看左上角 5×5 的 ADC 相关性方块！"
       value: |
-        **👇 把 `fig3_scale_and_correlation.png` 拖到这里或 Ctrl+V 粘贴：**
+        **👇 粘贴 `fig3_scale_and_correlation.png`：**
 
 
-        - **数字事实**：跨度最大的通道是 `___`（极差 ___），最小的是 `___`（极差 ___），两者相差约 **___ 倍**。
-        - **思考题（必填）**：如果直接把原始数据喂给 MLP 不做归一化会怎样？将来模型转 ONNX 烧进 STM32 后，STM32 代码在推理前必须先做什么处理？
+        - **量级差异**：ADC 最大值约 ___，姿态角/角速度约 ___。如果直接喂给 MLP 不做归一化会怎样？部署到 STM32 后推理前必须同步做什么？
+          👉 答：
+        - **相关性惊人发现**：图 3B 左上角 `CH1_ADC ~ CH5_ADC` 两两之间的相关系数竟然高达 **`___ ~ ___`**！正常做不同手势时 5 根手指应该各自独立弯曲，为什么会出现 5 根手指“同涨同跌”？请猜 1~2 个可能的硬件或佩戴原因：
           👉 答：
     validations:
       required: true
@@ -78,17 +69,15 @@ body:
   - type: textarea
     id: fig4_section
     attributes:
-      label: "6. 【看图 4：静止 60 秒丢帧与漂移】贴入 fig4_static_drift_sampling.png 并填空"
-      description: "如果本周还没来得及录静止 60 秒数据，请在这里写明计划哪天补录！"
+      label: "5. 【看图 4：隐藏的“批次阶梯块”与漂移】贴入 fig4_batch_block_check.png 并填空"
+      description: "为什么明明是离散点，却绝对不能直接随机 8:2 划分训练集和测试集？"
       value: |
-        **👇 把 `fig4_static_drift_sampling.png` 拖到这里或 Ctrl+V 粘贴：**
+        **👇 粘贴 `fig4_batch_block_check.png`：**
 
 
-        - **采样率实测**：实测采样率约 ___ Hz，疑似丢帧/卡顿占比 ___%。
-        - **静止漂移事实**：手套平放桌上不动，漂移最严重的通道是 `___`（60 秒内飘了 ___ 单位），最稳的通道是 `___`。
-        - **物理原因猜测**：手套没动为什么这个数一直在飘？（提示：想想加速度积分或陀螺仪零偏）
+        - **现象描述**：观察图 4 左列，每类 100 条数据内部大约每隔 ___ 条就出现一次 5 路 ADC 整体跳变（如跳升 300~500 计数）；观察图 4 右列，在手势 `好` 的第 61~78 行，`Pitch_deg` 呈现出怎样的异常变化？
           👉 答：
-        - **我的判断**：现在的**静态手语识别**里，能不能直接把这个会飘的通道喂给 MLP？为什么？
+        - **思考题（防止数据泄露）**：如果直接把这 500 行随机打乱做 8:2 划分训练 MLP，同一个 15 条小块里的相邻样本会同时进训练集和测试集，这会导致什么后果？我们应该怎么划分才真实？
           👉 答：
     validations:
       required: true
@@ -96,14 +85,15 @@ body:
   - type: textarea
     id: fig5_section
     attributes:
-      label: "7. 【看图 5：脱了重戴 5 次跑偏吗】贴入 fig5_rewear_consistency.png 并填空"
-      description: "如果本周还没来得及录重戴 5 次数据，请在这里写明计划哪天补录！"
+      label: "6. 【看图 5：去除公共基线后的“5 指相对指纹”】贴入 fig5_pca_raw_vs_centered.png 并填空"
+      description: "看图 5C：每行减去 5 根手指均值后，哪些手势露出了自己的指纹特征？"
       value: |
-        **👇 把 `fig5_rewear_consistency.png` 拖到这里或 Ctrl+V 粘贴：**
+        **👇 粘贴 `fig5_pca_raw_vs_centered.png`：**
 
 
-        - **数字事实**：同一个人做同一手势重戴 5 次，每次之间的电压均值最大差了 ___ V，而单次佩戴内的抖动标准差只有 ___ V。
-        - **我的改进想法**：如果换个人戴或重新戴手套，基线整体上下平移了怎么办？（提示：开机静止校准）
+        - **现象对比**：对比图 5A 和 5C，把 5 路 ADC 减去每行自身 5 指均值 (`CH_i - mean`) 消除整体上下漂移后，你发现哪个手势的 5 指相对折线形状最独特？（例如 `是` 在 `CH2/CH3/CH5` 上表现如何？）哪几个手势的 5 指相对形状还很接近、需要靠 `Roll_deg` 来区分？
+          👉 答：
+        - **下周实验假设**：基于本周体检，下周训练 MLP 时你打算重点对比哪两组特征？（提示：原始 ADC vs 去基线相对 ADC；保留 vs 剔除 `gy_dps`/`Pitch_deg`）
           👉 答：
     validations:
       required: true
@@ -111,21 +101,19 @@ body:
   - type: textarea
     id: to_hardware
     attributes:
-      label: "8. 想反馈给硬件老师 / 硬件同学的 1~2 件事（没有可写无）"
-      placeholder: "例如：1）静止时速度一直在飘，建议硬件组确认能不能改输出 IMU 原始角速度；2）串口有 2% 丢帧，麻烦排查发送延时。"
+      label: "7. 整理给硬件老师 / 硬件同学的 2~3 条具体联调建议"
+      placeholder: "请凭上面图里的具体数字，写清楚希望硬件端核查哪几个问题。"
     validations:
       required: true
 
   - type: checkboxes
     id: redlines
     attributes:
-      label: "9. 交作业前最后 10 秒自查（4 项全勾才能提交哦）"
+      label: "8. 交作业前 10 秒自查（全部勾选才能提交）"
       options:
-        - label: "我贴的图片都很清晰，能看清中文标题和坐标轴单位，没有方块乱码。"
+        - label: "5 张图片全部贴齐且清晰可读，无中文方块乱码。"
           required: true
-        - label: "我每道题都填了具体数字，没有写“效果还行”“有点抖”这种空话。"
+        - label: "每题都填了从图里读出的真实数字，没有空话废话。"
           required: true
-        - label: "我至少指出了 1~2 个真实存在的数据问题，并且用自己的话猜了物理原因。"
-          required: true
-        - label: "我想清楚了下周要做什么对比实验或改进。"
+        - label: "用自己的话分析了至少 2 个真实数据隐患的物理/硬件原因，并提出了下周对比实验假设。"
           required: true

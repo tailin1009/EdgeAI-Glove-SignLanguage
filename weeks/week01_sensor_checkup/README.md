@@ -1,62 +1,44 @@
-# 第 1 周实操指南：数据手套多传感器“体检”工具包
+# 第 1 周任务包：真实离散静态手语数据集“体检”指南
 
-> **本周目标（零门槛起步）**：**先不训练任何 AI 模型！** 用这个工具包把我们手套现有的 CSV 数据彻底“照一遍 X 光”，看懂电压、加速度、速度、转向角长什么样，找到噪声、漂移和量纲问题，为后面训练 **MLP → 导出 ONNX → 部署到 STM32** 打下扎实基础。
-
----
-
-## 第一步：安装 3 个最基础的 Python 库（只需做一次）
-
-打开终端（PowerShell / Anaconda Prompt / VS Code 终端），运行：
-
-```bash
-pip install numpy pandas matplotlib -i https://pypi.tuna.tsinghua.edu.cn/simple
-```
+> **本文件夹已自带总数据集**：`data/sign_dataset_v1.xlsx`（5 个 Sheet：`你 / 我 / 好 / 是 / 谢谢`，每类 100 条，共 500 条离散采集样本，另有同内容的合并表 `data/sign_dataset_v1.csv`）。
+> **同学们不需要改任何路径配置，直接运行就能出全部 5 张体检图和统计表！**
 
 ---
 
-## 第二步：先用“演练数据” 10 秒跑通流程（建立信心）
+## 一、1 分钟跑出全部图表与统计表
 
-在当前文件夹下依次运行两条命令：
+在当前目录打开终端，运行：
 
 ```bash
-python generate_demo_data.py
+pip install numpy pandas matplotlib openpyxl -i https://pypi.tuna.tsinghua.edu.cn/simple
 python sensor_checkup.py
 ```
 
-运行成功后，打开新生成的 `output/` 文件夹，你会看到：
-* `summary_stats.csv` —— 各通道统计表（均值、标准差、极差、毛刺数）
-* `auto_diagnosis_hints.md` —— 自动体检红黄绿预警线索
-* `fig1_gesture_overview.png` ~ `fig5_rewear_consistency.png` —— 5 张体检高清图
+运行成功后打开新生成的 `output/` 文件夹，里面有：
+* `summary_stats.csv` —— 全局 10 维通道统计表（均值、标准差、极值、极差、类内离群点数）
+* `per_class_mean_std.csv` —— 5 类手语逐类均值 ± 标准差对照表
+* `auto_diagnosis_hints.md` —— 自动体检预警线索（🔴/🟡/🟢，帮你找分析切入点，**不要照抄**）
+* **5 张高清体检图**：
+  1. `fig1_class_and_adc_boxplot.png` —— 样本均衡度 + 5 路手指 ADC (`CH1~CH5`) 分布对比
+  2. `fig2_attitude_and_gyro_boxplot.png` —— 2 个姿态角 (`Pitch/Roll`) + 3 轴角速度 (`gx/gy/gz_dps`) 分布体检
+  3. `fig3_scale_and_correlation.png` —— 10 通道量纲跨度对比 + 10×10 相关性热力图
+  4. `fig4_batch_block_check.png` —— 按采集行号检查隐藏的“阶梯批次块”与组内斜坡漂移
+  5. `fig5_pca_raw_vs_centered.png` —— 原始 10 维 vs “5 指减去均值后的相对弯曲指纹”可分性对比
 
 ---
 
-## 第三步：换成你们自己的真实手套 CSV 数据！
+## 二、每张图你必须看懂并写进报告的问题
 
-1. 把你们手套采集好的 CSV 文件放到当前目录（比如新建 `data_real/` 文件夹放进去）。
-2. 用 Excel 或记事本打开你们的 CSV，看清**第一行的表头列名**（例如 `time, v1, v2, v3, v4, v5, ax, ay, az, speed, angle, gesture`）。
-3. 打开 `sensor_checkup.py`，**只需要修改顶部 `CONFIG = { ... }` 区域**：
-   * 把 `gesture_csv` 改成你们自己手势数据的路径（如 `"data_real/my_gestures.csv"`）；
-   * 如果还没采集“静止 60 秒”或“重戴 5 次”数据，先把 `static_csv` / `rewear_csv` 设为 `None`（脚本会自动跳过，不会报错！）；
-   * 把 `time_col`、`label_col` 和 `sensor_groups` 里的列名改成你们 CSV 第一行真实的名字。
-4. 再次运行：
-   ```bash
-   python sensor_checkup.py
-   ```
+| 图表 | 看图抓重点（大白话） |
+| :--- | :--- |
+| **图 1** | 5 类手势样本数是否均衡？单看 `CH1~CH5_ADC` 的箱子，5 类手势拉得开吗？有没有极端离群红点？ |
+| **图 2** | ① 仔细看 `Pitch_deg` 最大值是不是超出了正常的 `[-90°, +90°]`？<br>② 注意后三列 `gx/gy/gz_dps` 单位是 **°/s（角速度）** 不是加速度！静止手势角速度应在 0 附近，为什么 `gy_dps` 整体偏在 `-20` 左右？<br>③ 哪个姿态角（`Pitch` 还是 `Roll`）把不同手势分得最开？ |
+| **图 3** | ① ADC 数值 ~3900，姿态角 ~190，直接输给 MLP 不归一化会怎样？<br>② 盯着图 3B 左上角 5×5 红色方块：为什么 5 根手指的相关系数高达 `0.9+`？想想可能是什么硬件原因！ |
+| **图 4** | 虽然大家按离散点录数据，但按行号 1~100 画出来，是不是大约每 15 行就出现一次整体跳变？如果直接把 500 行随机 8:2 打乱训练 MLP，为什么算“数据泄露（作弊）”？ |
+| **图 5** | 对比图 5A 和 5C：把 5 路 ADC 减去每行自身的 5 指平均值后（消除整体上下跳变），`你/我/好/是/谢谢` 的 5 指折线形状有什么明显区别？ |
 
 ---
 
-## 第四步：看图诊断速查表（怎么写进本周报告？）
+## 三、如何交作业？
 
-| 图片文件 | 你要重点盯哪里？ | 和后面 STM32 + MLP 有什么关系？ |
-| :--- | :--- | :--- |
-| **图 1** (`fig1_gesture_overview.png`) | 各手势样本数是否严重不均？波形有没有突然飙飞的孤立尖峰毛刺？ | 样本不均会让 MLP 偏心；尖峰毛刺决定下周是否需要加中值滤波。 |
-| **图 2** (`fig2_gesture_separability.png`) | 哪两类静态手势的“箱子”上下叠在一起？哪根手指区分度最好？ | 如果箱子已经分得很开，一个极小的 MLP（几 KB）就能在 STM32 跑到 95%+！叠在一起的手势就是未来最容易认混的 Bad Case。 |
-| **图 3** (`fig3_scale_and_correlation.png`) | 图 3A 里最大和最小通道的数值跨度是不是差了十几倍甚至上百倍？ | 跨度悬殊会导致 MLP 训练跑偏，必须做标准化；**标准化参数将来要同步写进 STM32 代码里**。 |
-| **图 4** (`fig4_static_drift_sampling.png`) | 丢帧率高不高？静止不动时，速度/转向角是不是一直在往一个方向飘？ | 静止都会飘的通道绝不能把绝对值直接喂给静态手语 MLP；高丢帧率会影响后期动态连续手语的滑动窗口长度。 |
-| **图 5** (`fig5_rewear_consistency.png`) | 脱了再戴 5 次，每次曲线上下平移了多少？ | 如果重戴偏移很大，后期 STM32 上电时就需要加一个“3 秒自然张手零点校准”功能。 |
-
----
-
-## 第五步：填写并提交微报告
-
-打开同目录下的 `WEEK01_REPORT_TEMPLATE.md`（也可复制到 Word 中），对照 `output/` 里的图和 `auto_diagnosis_hints.md` 的线索逐空填写，周五例会前提交给老师。
+打开本仓库 GitHub 网页 → 点顶部 **`Issues`** → **`New issue`** → 选择 **`📊 [第1周] 真实离散数据体检提交单`**，把 `output/` 里的 5 张 PNG 直接拖进去并逐空填写提交即可（也可先参考 `WEEK01_REPORT_TEMPLATE.md` 本地草拟）。

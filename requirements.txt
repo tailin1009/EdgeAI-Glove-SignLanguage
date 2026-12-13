@@ -1,10 +1,13 @@
-# Phase A 第 1 周（传感器体检）仅需以下 3 个基础库
+# Phase A 第 1 周（离散数据体检）所需基础库
 numpy>=1.23
 pandas>=1.5
 matplotlib>=3.6
+openpyxl>=3.1
 
-# 第 2~4 周（MLP 训练、评估与导出 ONNX）再按需安装：
-# scikit-learn>=1.2
+# Phase A 第 2 周（轻量 MLP 模型结果与消融诊断分析）所需库
+scikit-learn>=1.2
+
+# Phase A 第 3~6 周（PyTorch MLP 导出 ONNX 供 STM32Cube.AI 部署）按需安装：
 # torch>=2.0
 # onnx>=1.14
 # onnxruntime>=1.16

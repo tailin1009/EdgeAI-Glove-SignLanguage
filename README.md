@@ -1,99 +1,81 @@
 # 🧤 智能数据手套手语识别：同学任务入口（从这里开始！）
 
-欢迎来到本项目的协作主页！不用害怕代码和写报告——**第 1 周不需要你写任何模型代码，也不需要会 Git 命令**，只需要按下面 **3 步**，把我们手套的数据画成图、看懂图里的问题、在网页上填空提交即可。
+欢迎来到本项目的协作主页！**仓库里已经放好了总数据集**（5 个静态手语：`你、我、好、是、谢谢`，每类 100 条，共 500 条**离散采集值**）。
 
-> **小提示**：不知道填完长什么样？👉 先花 1 分钟看一眼 **[🏆 满分作业填写样例（点我查看）](docs/WEEK01_EXAMPLE_ANSWER.md)**，照着格式写就行！
+不用害怕代码和写报告——**不需要你会 Git 命令**，按下面 **3 步** 就能完成第 1 周“数据体检”，并无缝衔接第 2 周“模型结果深度分析”！
+
+> **数据结构速览（11 列离散数据，无时间戳）**：
+> `标签` + 5 路手指电压原始 ADC (`CH1_ADC ~ CH5_ADC`) + 2 个姿态角 (`Pitch_deg`, `Roll_deg`) + 3 轴陀螺仪角速度 (`gx_dps`, `gy_dps`, `gz_dps`，单位 °/s)
 
 ---
 
-## ✅ 本周（第 1 周）你只需要做这 3 件事
+## ✅ 第 1 周任务：先给总数据集做一次全面“体检”
 
-### 第 1 步：把数据画成 5 张“体检图”（约 10 分钟）
+### 第 1 步：一键运行体检脚本，出 5 张高清图（约 5 分钟）
 
-1. 点击本页面右上角绿色按钮 **`<> Code`** → **`Download ZIP`**，把整个文件夹解压到你的 **`D:` 盘**。
-2. 打开终端（VS Code 终端 / PowerShell / Anaconda Prompt），进入解压后的文件夹，**复制粘贴运行**：
+1. 点击本页面右上角绿色按钮 **`<> Code`** → **`Download ZIP`**，解压到你的 **`D:` 盘**。
+2. 打开终端（VS Code / PowerShell / Anaconda Prompt），进入解压后的文件夹，**复制粘贴运行**：
    ```bash
-   pip install numpy pandas matplotlib -i https://pypi.tuna.tsinghua.edu.cn/simple
+   pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
    cd weeks/week01_sensor_checkup
-   python generate_demo_data.py
    python sensor_checkup.py
    ```
-   > 先跑上面两条演练命令！看到生成了 `output/` 文件夹和 5 张图，说明环境已经完全通了。
-3. **换成你们手套自己的真实 CSV 数据**：
-   * 把你们手套录好的 CSV 文件放进 `weeks/week01_sensor_checkup/` 文件夹；
-   * 用记事本或 VS Code 打开 `sensor_checkup.py`，**只改最上面 `CONFIG` 里的文件路径和列名**（改成你 CSV 第一行真实表头；还没有静止/重戴数据时先把那两行写成 `None`）；
-   * 再次运行 `python sensor_checkup.py`，就能在 `output/` 里拿到你们真实数据的 **5 张高清图 + 统计表 `summary_stats.csv` + 自动预警线索 `auto_diagnosis_hints.md`**。
-
-> **本周顺手向硬件组补录 2 份小数据（共 5 分钟，非常关键）**：
-> * `test_static.csv`：手套平放桌面**完全不动录 60 秒**；
-> * `test_rewear.csv`：同一人做同一个静态手势（如“握拳”），**戴上录 3 秒 → 脱下 → 重戴录 3 秒**，重复 5 次。
+   > **不需要修改任何路径！** 脚本会自动读取 `data/sign_dataset_v1.xlsx`（5 个 Sheet 自动合并），在 `output/` 里生成 **5 张体检图 + 统计表 `summary_stats.csv` + 预警线索 `auto_diagnosis_hints.md`**。
 
 ---
 
-### 第 2 步：对照下面这张表，看懂每张图要“分析什么”
+### 第 2 步：对照下表，看懂这 5 张图要“分析什么”
 
-不要对着图发呆！打开 `output/` 里的 5 张图，**每张图只需要回答右边这 1～2 个大白话问题**：
-
-| 你生成的图片 | 你要盯着图看什么？（大白话提问） | 为什么要看它？（和后面 STM32 / MLP 有啥关系） |
+| 生成的体检图 | 你要盯着图看什么？（大白话提问） | 和后面 MLP / STM32 有啥关系？ |
 | :--- | :--- | :--- |
-| **图 1** 波形与样本数<br>`fig1_gesture_overview.png` | 1. 哪个手势录的帧数太少？<br>2. 波形上有没有突然蹿飞的“尖刺毛刺”？ | 样本太少 MLP 会学偏；尖刺多说明下周要加中值滤波或查线路接触。 |
-| **图 2** 手势箱线图<br>`fig2_gesture_separability.png` | 1. 哪两个静态手势的“箱子”上下叠在一起了？<br>2. 哪根手指或哪个加速度轴把它们分得最开？ | 箱子叠在一起的手势，就是以后 MLP 最容易认错的“难兄难弟”。 |
-| **图 3** 量纲与相关性<br>`fig3_scale_and_correlation.png` | 1. 最大和最小通道的数值范围差了多少倍？<br>2. 有没有两个通道颜色深红/深蓝（高度重复）？ | 数值差几十倍直接喂 MLP 会训练跑偏，必须归一化（且参数将来要写进 STM32）。 |
-| **图 4** 静止 60 秒体检<br>`fig4_static_drift_sampling.png` | 1. 实测采样率稳不稳？丢帧占比多少？<br>2. 手套放桌上没动，**速度/转向角**是不是偷偷越飘越高？ | 静止都会飘的通道绝不能直接拿来做静态手语识别，否则换个时间测试准确率暴跌！ |
-| **图 5** 重戴 5 次测试<br>`fig5_rewear_consistency.png` | 脱了重戴 5 次，同一个动作的电压线是不是整体上下跑偏了？ | 跑偏严重就说明以后 STM32 开机时要加“3 秒自然张手归零校准”。 |
+| **图 1** 样本数与手指 ADC<br>`fig1_class_and_adc_boxplot.png` | 1. 5 类手势样本数一样多吗？<br>2. 单看 5 路手指 `CH1~CH5_ADC` 的箱子，5 类手势是不是重叠得很厉害？ | 箱子重叠说明单靠原始 ADC 很难区分，需要看清原因。 |
+| **图 2** 姿态角与角速度<br>`fig2_attitude_and_gyro_boxplot.png` | 1. `Pitch_deg` 有没有超出正常的 `[-90°, +90°]`？<br>2. 后三列是**角速度 (`dps = °/s`)**，静止手势应在 `0` 附近，为什么 `gy_dps` 整体偏离 `0` 这么多？<br>3. `Pitch` 和 `Roll` 哪个把 5 类手势分得更开？ | 帮硬件组揪出未校准的陀螺仪零偏和发散的俯仰角！ |
+| **图 3** 量级与相关性<br>`fig3_scale_and_correlation.png` | 1. ADC 数值接近 4000，姿态角不到 200，不归一化直接喂 MLP 会怎样？<br>2. 盯着图 3B 左上角 5×5 红块：为什么 5 根手指相关系数高达 `0.9+`？ | 决定 MLP 标准化参数（需固化到 STM32）和硬件通道串扰排查。 |
+| **图 4** 采集顺序阶梯检查<br>`fig4_batch_block_check.png` | 按行号 `1~100` 画出来，是不是约每 15 条就出现一次阶梯跳变、组内 `Pitch` 呈斜坡滑落？ | **关键防坑**：说明数据是分批连录拼起来的！直接随机 8:2 划分会造成严重**数据泄露**！ |
+| **图 5** 原始 vs 5 指相对指纹<br>`fig5_pca_raw_vs_centered.png` | 对比图 5A 和 5C：每行减去 5 指均值后（消除整体共模上下跳变），`你/我/好/是/谢谢` 的 5 指相对形状有啥不同？ | 启发第 2 周最重要的特征工程：“去公共基线相对弯曲度”。 |
 
 ---
 
-### 第 3 步：打开网页表单，贴图 + 填空提交（约 15 分钟）
+### 第 3 步：打开网页表单，贴图 + 填空交作业（约 15 分钟）
 
-1. 点击本仓库页面最上方的 **`Issues`** 标签；
-2. 点击右上角绿色按钮 **`New issue`**；
-3. 选择第一个模板：**`📊 [第1周] 传感器体检与数据摸底提交单`**；
-4. 按表单里的每个空位填写（**直接把 `output/` 里的图片拖进框里或 `Ctrl + V` 粘贴**即可上传）；
-5. 勾完最底部的自查框，点 **`Submit new issue`** —— 作业提交完成！老师会在你的页面下面直接回复点评。
+1. 点本页面最上方 **`Issues`** → 点绿色按钮 **`New issue`**；
+2. 选 **`📊 [第1周] 真实离散数据体检提交单`**；
+3. 把 `output/` 里的 5 张 PNG 直接**拖进对应框里（或 `Ctrl+V` 粘贴）**，照提示把 `___` 换成你的真实数字和物理猜测；
+4. 勾完底部自查框，点 **`Submit new issue`** 即可！老师会直接在页面下方点评追问。
 
----
-
-## ⚠️ 提交前 10 秒必查：怎么写才不会被老师打回？
-
-只需要记住 **3 句口诀**：
-1. **必须说数字，不说空话**：不要写“数据有点抖 / 效果不太好”，要写“60 秒内转向角漂移了 +14.9°，电压波动 0.04V”。
-2. **必须猜物理原因**：不要写“可能是模型不够好 / 数据太少”，要猜硬件或动作原因（如“速度是加速度直接积分算出来的，所以静止也会累积漂移”“大拇指传感器没贴紧”）。
-3. **必须写下周怎么改**：每发现一个问题，最后补一句“下周我打算试一下 ___（具体办法）”。
-
-> **一句话对比**：
-> * ❌ 差劲：“转向角和速度不太准，可能数据太少了，下周多录点。”
-> * ✅ 优秀：“图 4 显示静止 60 秒内 `velocity` 漂移了 +3.4 m/s、`yaw` 漂移了 +14.9°，原因是加速度直接积分和陀螺仪零偏累积。下周静态手语测试中先剔除这两个通道做对照实验。”
+> 不知道怎么写才不算“流水账”？👉 点这里看 **[📖 1 分钟看懂：怎么写分析才不会被打回](docs/ANALYSIS_AND_REPORT_GUIDE.md)**。
 
 ---
 
-## 🔧 软硬协同遇到硬件问题怎么提？
+## 🧠 第 2 周进阶预览：训练好 MLP 后，怎么分析模型结果？
 
-如果你在图里发现**串口严重丢帧、某根手指没读数、或者信号漂移很离谱**：
-👉 点顶部 **`Issues` → `New issue` → 选择 `🔧 [软硬协同] 硬件/固件/传感器问题反馈单`**，贴上你的波形图并 `@硬件老师` 或硬件同学，软件硬件一起排查！
+等第 1 周体检通过后，直接进入 [weeks/week02_dataset_preprocess/README.md](weeks/week02_dataset_preprocess/README.md) 运行 `python model_result_analysis.py`，学会用 **6 大维度**解剖训练好的轻量 MLP（严禁只报一个准确率！）：
+1. **防泄露对比**：随机 5 折 vs 跨批次块 5 折（揭穿虚高准确率！）
+2. **混淆矩阵**：到底哪两类手语最容易认混？
+3. **传感器消融实验**：对比原始 ADC / 去基线相对 ADC / 姿态角 / 角速度谁在干活、谁在拖后腿
+4. **置换特征重要性**：打乱哪个特征准确率暴跌？打乱哪个特征准确率反而上升（抓出“内鬼特征”）？
+5. **预测置信度分布**：判错样本是不是盲目高自信？STM32 端侧该怎么定拒识阈值？
+6. **Top Bad Case 逐例尸检**：翻出最离谱的错判行号，回溯原始传感器数据找错因！
+
+---
+
+## 🔧 发现硬件/数据异常怎么反馈？
+
+在图里发现 `Pitch` 超限、`gy_dps` 零偏或 5 路 ADC 串扰时，点 **`Issues` → `New issue` → `🔧 [软硬协同] 硬件/固件/传感器问题反馈单`**，贴图并 `@硬件老师` 或硬件同学！
 
 ---
 
 <details>
-<summary><b>🗺️ 点我展开：整个项目的 12 周完整规划、技术栈与仓库目录说明（给想了解全局的同学/老师）</b></summary>
+<summary><b>🗺️ 点我展开：12 周完整规划、STM32 + ONNX + MLP 路线与全部文档目录</b></summary>
 
-### 技术路线（先静态手语打基础 → 后动态连续手语升级）
-* **硬件端**：STM32 + 5 路手指电压 + IMU（加速度 / 速度 / 转向角）
-* **AI 与端侧推理**：`PyTorch 轻量 MLP` → `导出 .onnx` → **`STM32Cube.AI (X-CUBE-AI)` 自动量化转 C 代码** → 烧录 STM32 实时推理
+### 技术路线（静态手语打基础 → 动态连续手语扩展）
+`PyTorch / Sklearn 轻量 MLP` → `导出 .onnx` → **`STM32Cube.AI (X-CUBE-AI)` 自动 INT8 量化转 C 代码** → 烧录 STM32 实时推理（`7→32→16→5` 轻量 MLP 仅占 ~1 KB Flash，推理 < 1 ms）
 
-| 阶段 | 时间 | 核心任务 | 对应目录 |
-| :--- | :---: | :--- | :--- |
-| **Phase A · 静态手语** | 第 1 周 | 传感器体检与现有数据摸底 | [weeks/week01_sensor_checkup](weeks/week01_sensor_checkup/README.md) |
-| **Phase A · 静态手语** | 第 2 周 | 规范建库、防泄露切分与预处理对照 | [weeks/week02_dataset_preprocess](weeks/week02_dataset_preprocess/README.md) |
-| **Phase A · 静态手语** | 第 3～4 周 | PyTorch 轻量 MLP、消融与 Bad Case 分析 | [weeks/week03_04_mlp_analysis](weeks/week03_04_mlp_analysis/README.md) |
-| **Phase A · 静态手语** | 第 5～6 周 | ONNX 导出 + STM32Cube.AI 实机四维评测 | [weeks/week05_06_stm32_onnx](weeks/week05_06_stm32_onnx/README.md) |
-| **Phase B · 动态连续手语** | 第 7～12 周 | 滑动窗口、动作激活检测、时序特征与防抖联调 | [weeks/week07_12_dynamic_sign](weeks/week07_12_dynamic_sign/README.md) |
-
-### 常用文档入口
-* 🏆 [满分作业填写示范（第 1 周）](docs/WEEK01_EXAMPLE_ANSWER.md)
-* 📖 [D-C-A-I 四步实验分析法与五条红线](docs/ANALYSIS_AND_REPORT_GUIDE.md)
-* 🐣 [零基础 5 分钟 Git/GitHub 交作业指南（第 2 周用）](docs/GIT_FOR_BEGINNERS.md)
-* 🔌 [硬件参数与 CSV 数据协议表](hardware/DATA_PROTOCOL.md)
-* 📒 [全组实验总账本（第 2 周起每次实验必填）](EXPERIMENT_LOG.md)
+* 🔌 [硬件与真实 11 列数据协议表 (`hardware/DATA_PROTOCOL.md`)](hardware/DATA_PROTOCOL.md)
+* 📖 [D-C-A-I 实验分析法与五条红线 (`docs/ANALYSIS_AND_REPORT_GUIDE.md`)](docs/ANALYSIS_AND_REPORT_GUIDE.md)
+* 🐣 [零基础 5 分钟 Git/GitHub 交代码指南 (`docs/GIT_FOR_BEGINNERS.md`)](docs/GIT_FOR_BEGINNERS.md)
+* 📒 [全组实验总账本 (`EXPERIMENT_LOG.md`)](EXPERIMENT_LOG.md)
+* 📂 [第 1 周真实数据体检包 (`weeks/week01_sensor_checkup/`)](weeks/week01_sensor_checkup/README.md)
+* 📂 [第 2 周 MLP 模型结果与消融分析包 (`weeks/week02_dataset_preprocess/`)](weeks/week02_dataset_preprocess/README.md)
 
 </details>
