@@ -1,109 +1,131 @@
-name: "📊 [第1周] 传感器体检与数据摸底提交单"
-description: "零门槛网页提交：直接贴入 sensor_checkup.py 生成的图表与统计结果，按 D-C-A-I 框架完成分析"
-title: "[Week01-传感器体检] 姓名 - 简要一句话结论"
+name: "📊 [第1周] 传感器体检与数据摸底提交单（点这里交第1周作业）"
+description: "不需要会 Git！把脚本跑出来的 5 张图直接 Ctrl+V 贴进来，照着提示填空即可"
+title: "[第1周体检] 你的姓名 - 一句话总结你发现的最大问题"
 labels: ["week-01", "data-analysis", "needs-review"]
 body:
   - type: markdown
     attributes:
       value: |
-        ### 填表须知（带 `*` 为必填项）
-        1. **无需会 Git 命令**，直接在下方文本框里按 `Ctrl + V` 粘贴 `output/` 里的 PNG 图片即可自动上传！
-        2. **严禁空话**（如“数据有点抖”“模型不够好”），所有判断必须附带具体数字和对应图表。
-        3. **发现问题是好事**：讲清一个真实漂移/噪声原因，比假装数据完美更有价值。
+        ### 👋 同学填表 3 条小提示
+        1. **怎么放图片？** 直接把电脑 `output/` 文件夹里的 PNG 图**拖到下面的输入框里**（或复制图片后按 `Ctrl + V`），等 2 秒就会自动上传！
+        2. **每题怎么写？** 照着框里已经写好的填空模板把 `___` 换成你的真实数字和想法就行（实在不会可以先看仓库里的 `docs/WEEK01_EXAMPLE_ANSWER.md` 满分样例）。
+        3. **不要怕暴露数据缺点！** 找到 1 个真实的漂移、毛刺或易混手势，就是本周最高分！
 
   - type: input
     id: student_info
     attributes:
-      label: 1. 汇报人姓名与分工角色
-      description: 例如：张三（软件/数据分析组）或 李四（软硬联调组）
-      placeholder: "姓名（分工）"
+      label: "1. 你的姓名（和分工）"
+      placeholder: "例如：张三（数据分析组）"
     validations:
       required: true
 
   - type: input
-    id: hardware_info
+    id: dataset_basic
     attributes:
-      label: 2. 当前数据来源的 STM32 型号、传感器清单与标称采样率
-      placeholder: "例如：STM32F407 + 5路弯曲电阻分压 + MPU6050，标称采样率 50Hz，静态手语 5 类"
+      label: "2. 你们手套硬件型号 & 这次体检的静态手语有哪几个？"
+      placeholder: "例如：STM32F407 + 5路电压 + MPU6050；本次共 5 个静态手势（数字1、数字2、数字3、点赞、握拳），标称 50Hz"
     validations:
       required: true
 
   - type: textarea
-    id: stats_table
+    id: fig1_section
     attributes:
-      label: 3. 通道基础统计概览（贴入 summary_stats.csv 核心内容 + 手势样本数）
-      description: 写清包含哪几个静态手势、每类多少帧、以及各通道的最小/最大值与极差。
-      placeholder: |
-        - 手势类别与帧数：手势1 (120帧)、手势2 (120帧)...
-        - 极差最大通道：yaw（极差 94.6 deg）
-        - 极差最小通道：v_pinky（极差 0.47 V），两者相差 202 倍
-        - 缺失值总数 / 疑似毛刺点数：0 / 7
-    validations:
-      required: true
-
-  - type: textarea
-    id: fig1_fig2_analysis
-    attributes:
-      label: 4. 【图 1 & 图 2】原始波形与静态手势可分性分析（直接粘贴图片）
-      description: 粘贴 fig1_gesture_overview.png 和 fig2_gesture_separability.png，并按 D-A-I 填写分析。
+      label: "3. 【看图 1：样本数和原始波形】贴入 fig1_gesture_overview.png 并填空"
+      description: "重点看：哪个手势录太少？波形有没有突然飙飞的尖刺毛刺？"
       value: |
-        **在此粘贴图 1 和图 2：**
-        (把图片拖到这里或 Ctrl+V 粘贴)
+        **👇 把 `fig1_gesture_overview.png` 拖到这里或 Ctrl+V 粘贴：**
 
-        - **【D · 定量现象】**：样本最多与最少手势比值为 ___ 倍；图 2 中箱体最重叠（未来最易认混）的一对手势是 ___ 与 ___。
-        - **【A · 物理归因】**：为什么这两类手势重叠，或波形上为何出现毛刺？（从手指弯曲、手掌姿态或传感器贴合角度解释）
-        - **【I · 下周动作】**：
+
+        - **数字事实**：总共 ___ 类手势、___ 帧。最多的是 `___`（___ 帧），最少的是 `___`（___ 帧）。`summary_stats.csv` 显示缺失值有 ___ 个，疑似毛刺最多的通道是 `___`（___ 个）。
+        - **我猜的原因**：为什么会有毛刺或样本不均？（例如：某根手指焊点/走线接触抖动、或者手势切换瞬间没剪干净）
+          👉 答：
+        - **下周打算怎么改**：
+          👉 答：
     validations:
       required: true
 
   - type: textarea
-    id: fig3_analysis
+    id: fig2_section
     attributes:
-      label: 5. 【图 3】量纲跨度与通道相关性分析（直接粘贴图片）
-      description: 粘贴 fig3_scale_and_correlation.png，说明它对后续 PyTorch MLP 与 STM32 部署的影响。
+      label: "4. 【看图 2：静态手势能不能分开】贴入 fig2_gesture_separability.png 并填空"
+      description: "重点看：哪两个手势的“箱子”上下叠在一起？以后最容易认错谁？"
       value: |
-        **在此粘贴图 3：**
-        (把图片拖到这里或 Ctrl+V 粘贴)
+        **👇 把 `fig2_gesture_separability.png` 拖到这里或 Ctrl+V 粘贴：**
 
-        - **【D · 现象】**：最大与最小跨度通道相差 ___ 倍；是否存在高度相关(|r|>0.85)的冗余通道？___
-        - **【A · 对 MLP 与 STM32 的影响】**：不归一化直接训练 MLP 会怎样？导出 ONNX 部署到 STM32 后预处理端必须同步做什么？
+
+        - **最容易认混的一对手势**：我觉得 `___` 和 `___` 以后最容易认错，因为图 2 中它们在 `___` 通道的箱子几乎重合。
+        - **靠什么能把它俩区分开**：它俩在 `___`（如某根手指电压 / 某个加速度轴）上还有明显差别。
+        - **从手势动作解释原因**：为什么这两个手势数据很像？
+          👉 答：
     validations:
       required: true
 
   - type: textarea
-    id: fig4_fig5_analysis
+    id: fig3_section
     attributes:
-      label: 6. 【图 4 & 图 5】静止 60 秒漂移、丢帧与重复佩戴一致性分析（直接粘贴图片）
-      description: 粘贴 fig4_static_drift_sampling.png 和 fig5_rewear_consistency.png；若本周暂未补采，请写明补采日期。
+      label: "5. 【看图 3：数值范围差多少倍】贴入 fig3_scale_and_correlation.png 并填空"
+      description: "重点看：图 3A 最大和最小通道差了多少倍？对后面训练 MLP 和烧录 STM32 有啥影响？"
       value: |
-        **在此粘贴图 4 和图 5：**
-        (把图片拖到这里或 Ctrl+V 粘贴)
+        **👇 把 `fig3_scale_and_correlation.png` 拖到这里或 Ctrl+V 粘贴：**
 
-        - **【D · 静止体检】**：实测采样率 ___ Hz，丢帧率 ___%；静止 60 秒漂移最严重的通道是 ___（漂移了 ___ 单位）。
-        - **【D · 重戴体检】**：重复佩戴 5 次，轮次间均值极差是单次内部波动 σ 的 ___ 倍。
-        - **【A · 物理原因】**：为什么静止时速度/转向角仍在漂移？为什么重戴会有基线偏移？
-        - **【I · 改进假设】**：静态手语阶段是否保留该漂移通道？是否需要“开机 3 秒自然张手校准”？
+
+        - **数字事实**：跨度最大的通道是 `___`（极差 ___），最小的是 `___`（极差 ___），两者相差约 **___ 倍**。
+        - **思考题（必填）**：如果直接把原始数据喂给 MLP 不做归一化会怎样？将来模型转 ONNX 烧进 STM32 后，STM32 代码在推理前必须先做什么处理？
+          👉 答：
     validations:
       required: true
 
   - type: textarea
-    id: hardware_sync
+    id: fig4_section
     attributes:
-      label: 7. 给硬件老师 / 硬件同学的 1~2 条具体反馈
-      placeholder: "例如：静止时速度通道持续漂移，建议下周确认固件能否直接输出 IMU 原始角速度；另外串口有 2% 丢帧，请排查发送阻塞。"
+      label: "6. 【看图 4：静止 60 秒丢帧与漂移】贴入 fig4_static_drift_sampling.png 并填空"
+      description: "如果本周还没来得及录静止 60 秒数据，请在这里写明计划哪天补录！"
+      value: |
+        **👇 把 `fig4_static_drift_sampling.png` 拖到这里或 Ctrl+V 粘贴：**
+
+
+        - **采样率实测**：实测采样率约 ___ Hz，疑似丢帧/卡顿占比 ___%。
+        - **静止漂移事实**：手套平放桌上不动，漂移最严重的通道是 `___`（60 秒内飘了 ___ 单位），最稳的通道是 `___`。
+        - **物理原因猜测**：手套没动为什么这个数一直在飘？（提示：想想加速度积分或陀螺仪零偏）
+          👉 答：
+        - **我的判断**：现在的**静态手语识别**里，能不能直接把这个会飘的通道喂给 MLP？为什么？
+          👉 答：
+    validations:
+      required: true
+
+  - type: textarea
+    id: fig5_section
+    attributes:
+      label: "7. 【看图 5：脱了重戴 5 次跑偏吗】贴入 fig5_rewear_consistency.png 并填空"
+      description: "如果本周还没来得及录重戴 5 次数据，请在这里写明计划哪天补录！"
+      value: |
+        **👇 把 `fig5_rewear_consistency.png` 拖到这里或 Ctrl+V 粘贴：**
+
+
+        - **数字事实**：同一个人做同一手势重戴 5 次，每次之间的电压均值最大差了 ___ V，而单次佩戴内的抖动标准差只有 ___ V。
+        - **我的改进想法**：如果换个人戴或重新戴手套，基线整体上下平移了怎么办？（提示：开机静止校准）
+          👉 答：
+    validations:
+      required: true
+
+  - type: textarea
+    id: to_hardware
+    attributes:
+      label: "8. 想反馈给硬件老师 / 硬件同学的 1~2 件事（没有可写无）"
+      placeholder: "例如：1）静止时速度一直在飘，建议硬件组确认能不能改输出 IMU 原始角速度；2）串口有 2% 丢帧，麻烦排查发送延时。"
     validations:
       required: true
 
   - type: checkboxes
     id: redlines
     attributes:
-      label: 8. 提交前五条红线自查（必须全部勾选，未达标将被老师打回）
+      label: "9. 交作业前最后 10 秒自查（4 项全勾才能提交哦）"
       options:
-        - label: 所有粘贴图片清晰可读，包含带物理单位的坐标轴和图例，无中文乱码。
+        - label: "我贴的图片都很清晰，能看清中文标题和坐标轴单位，没有方块乱码。"
           required: true
-        - label: 全文用具体数字说话，没有出现“效果不错”“数据有点抖”等无数据支撑的模糊表述。
+        - label: "我每道题都填了具体数字，没有写“效果还行”“有点抖”这种空话。"
           required: true
-        - label: 至少明确指出了 1~2 个真实数据缺陷或易混手势，并给出了物理层面的原因猜测。
+        - label: "我至少指出了 1~2 个真实存在的数据问题，并且用自己的话猜了物理原因。"
           required: true
-        - label: 已经提出了下周可通过对照实验验证的具体改进假设。
+        - label: "我想清楚了下周要做什么对比实验或改进。"
           required: true

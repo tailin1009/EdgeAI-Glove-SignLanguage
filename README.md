@@ -1,74 +1,99 @@
-# 🧤 EdgeAI-Glove-SignLanguage：基于 STM32 与 ONNX 轻量 MLP 的数据手套手语识别项目
+# 🧤 智能数据手套手语识别：同学任务入口（从这里开始！）
 
-本项目是面向本科生的**跨学科端侧 AI（软件/AI 组 + 硬件/STM32 组）实战培养仓库**。通过规范化的 GitHub 任务表单、实验账本与分周代码脚手架，训练学生完成从**多传感器信号体检 → 规范建库与实验分析 → PyTorch MLP 训练与消融 → ONNX 导出与 STM32Cube.AI 端侧部署**的全链路闭环。
+欢迎来到本项目的协作主页！不用害怕代码和写报告——**第 1 周不需要你写任何模型代码，也不需要会 Git 命令**，只需要按下面 **3 步**，把我们手套的数据画成图、看懂图里的问题、在网页上填空提交即可。
+
+> **小提示**：不知道填完长什么样？👉 先花 1 分钟看一眼 **[🏆 满分作业填写样例（点我查看）](docs/WEEK01_EXAMPLE_ANSWER.md)**，照着格式写就行！
 
 ---
 
-## 🎯 技术路线与两阶段演进
+## ✅ 本周（第 1 周）你只需要做这 3 件事
 
-```
-PyTorch 轻量 MLP  ──(torch.onnx.export)──▶  .onnx 模型  ──(STM32Cube.AI / X-CUBE-AI 量化转C)──▶  STM32 实时推理
-```
+### 第 1 步：把数据画成 5 张“体检图”（约 10 分钟）
 
-> **重要提醒**：STM32 裸机 MCU 不直接运行 PC 端 ONNX Runtime；我们使用 **ONNX 作为标准模型交换格式**，由 ST 官方 `STM32Cube.AI (X-CUBE-AI)` 自动完成 INT8 量化并生成纯 C 推理库。
+1. 点击本页面右上角绿色按钮 **`<> Code`** → **`Download ZIP`**，把整个文件夹解压到你的 **`D:` 盘**。
+2. 打开终端（VS Code 终端 / PowerShell / Anaconda Prompt），进入解压后的文件夹，**复制粘贴运行**：
+   ```bash
+   pip install numpy pandas matplotlib -i https://pypi.tuna.tsinghua.edu.cn/simple
+   cd weeks/week01_sensor_checkup
+   python generate_demo_data.py
+   python sensor_checkup.py
+   ```
+   > 先跑上面两条演练命令！看到生成了 `output/` 文件夹和 5 张图，说明环境已经完全通了。
+3. **换成你们手套自己的真实 CSV 数据**：
+   * 把你们手套录好的 CSV 文件放进 `weeks/week01_sensor_checkup/` 文件夹；
+   * 用记事本或 VS Code 打开 `sensor_checkup.py`，**只改最上面 `CONFIG` 里的文件路径和列名**（改成你 CSV 第一行真实表头；还没有静止/重戴数据时先把那两行写成 `None`）；
+   * 再次运行 `python sensor_checkup.py`，就能在 `output/` 里拿到你们真实数据的 **5 张高清图 + 统计表 `summary_stats.csv` + 自动预警线索 `auto_diagnosis_hints.md`**。
 
-| 阶段 | 周期 | 核心目标 | 关键产出与验收方式 |
+> **本周顺手向硬件组补录 2 份小数据（共 5 分钟，非常关键）**：
+> * `test_static.csv`：手套平放桌面**完全不动录 60 秒**；
+> * `test_rewear.csv`：同一人做同一个静态手势（如“握拳”），**戴上录 3 秒 → 脱下 → 重戴录 3 秒**，重复 5 次。
+
+---
+
+### 第 2 步：对照下面这张表，看懂每张图要“分析什么”
+
+不要对着图发呆！打开 `output/` 里的 5 张图，**每张图只需要回答右边这 1～2 个大白话问题**：
+
+| 你生成的图片 | 你要盯着图看什么？（大白话提问） | 为什么要看它？（和后面 STM32 / MLP 有啥关系） |
+| :--- | :--- | :--- |
+| **图 1** 波形与样本数<br>`fig1_gesture_overview.png` | 1. 哪个手势录的帧数太少？<br>2. 波形上有没有突然蹿飞的“尖刺毛刺”？ | 样本太少 MLP 会学偏；尖刺多说明下周要加中值滤波或查线路接触。 |
+| **图 2** 手势箱线图<br>`fig2_gesture_separability.png` | 1. 哪两个静态手势的“箱子”上下叠在一起了？<br>2. 哪根手指或哪个加速度轴把它们分得最开？ | 箱子叠在一起的手势，就是以后 MLP 最容易认错的“难兄难弟”。 |
+| **图 3** 量纲与相关性<br>`fig3_scale_and_correlation.png` | 1. 最大和最小通道的数值范围差了多少倍？<br>2. 有没有两个通道颜色深红/深蓝（高度重复）？ | 数值差几十倍直接喂 MLP 会训练跑偏，必须归一化（且参数将来要写进 STM32）。 |
+| **图 4** 静止 60 秒体检<br>`fig4_static_drift_sampling.png` | 1. 实测采样率稳不稳？丢帧占比多少？<br>2. 手套放桌上没动，**速度/转向角**是不是偷偷越飘越高？ | 静止都会飘的通道绝不能直接拿来做静态手语识别，否则换个时间测试准确率暴跌！ |
+| **图 5** 重戴 5 次测试<br>`fig5_rewear_consistency.png` | 脱了重戴 5 次，同一个动作的电压线是不是整体上下跑偏了？ | 跑偏严重就说明以后 STM32 开机时要加“3 秒自然张手归零校准”。 |
+
+---
+
+### 第 3 步：打开网页表单，贴图 + 填空提交（约 15 分钟）
+
+1. 点击本仓库页面最上方的 **`Issues`** 标签；
+2. 点击右上角绿色按钮 **`New issue`**；
+3. 选择第一个模板：**`📊 [第1周] 传感器体检与数据摸底提交单`**；
+4. 按表单里的每个空位填写（**直接把 `output/` 里的图片拖进框里或 `Ctrl + V` 粘贴**即可上传）；
+5. 勾完最底部的自查框，点 **`Submit new issue`** —— 作业提交完成！老师会在你的页面下面直接回复点评。
+
+---
+
+## ⚠️ 提交前 10 秒必查：怎么写才不会被老师打回？
+
+只需要记住 **3 句口诀**：
+1. **必须说数字，不说空话**：不要写“数据有点抖 / 效果不太好”，要写“60 秒内转向角漂移了 +14.9°，电压波动 0.04V”。
+2. **必须猜物理原因**：不要写“可能是模型不够好 / 数据太少”，要猜硬件或动作原因（如“速度是加速度直接积分算出来的，所以静止也会累积漂移”“大拇指传感器没贴紧”）。
+3. **必须写下周怎么改**：每发现一个问题，最后补一句“下周我打算试一下 ___（具体办法）”。
+
+> **一句话对比**：
+> * ❌ 差劲：“转向角和速度不太准，可能数据太少了，下周多录点。”
+> * ✅ 优秀：“图 4 显示静止 60 秒内 `velocity` 漂移了 +3.4 m/s、`yaw` 漂移了 +14.9°，原因是加速度直接积分和陀螺仪零偏累积。下周静态手语测试中先剔除这两个通道做对照实验。”
+
+---
+
+## 🔧 软硬协同遇到硬件问题怎么提？
+
+如果你在图里发现**串口严重丢帧、某根手指没读数、或者信号漂移很离谱**：
+👉 点顶部 **`Issues` → `New issue` → 选择 `🔧 [软硬协同] 硬件/固件/传感器问题反馈单`**，贴上你的波形图并 `@硬件老师` 或硬件同学，软件硬件一起排查！
+
+---
+
+<details>
+<summary><b>🗺️ 点我展开：整个项目的 12 周完整规划、技术栈与仓库目录说明（给想了解全局的同学/老师）</b></summary>
+
+### 技术路线（先静态手语打基础 → 后动态连续手语升级）
+* **硬件端**：STM32 + 5 路手指电压 + IMU（加速度 / 速度 / 转向角）
+* **AI 与端侧推理**：`PyTorch 轻量 MLP` → `导出 .onnx` → **`STM32Cube.AI (X-CUBE-AI)` 自动量化转 C 代码** → 烧录 STM32 实时推理
+
+| 阶段 | 时间 | 核心任务 | 对应目录 |
 | :--- | :---: | :--- | :--- |
-| **Phase A · Week 1** | 第 1 周 | **传感器体检与现有数据摸底**（电压/加速度/速度/转向角） | 运行 [week01_sensor_checkup](weeks/week01_sensor_checkup/README.md) 出 5 张体检图，填交 **Week01 GitHub Issue 表单** |
-| **Phase A · Week 2** | 第 2 周 | **科学建库、防泄露划分与信号预处理对照** | 确定数据集 V1.0 与校准/滤波/Z-score 方案，登记 `EXPERIMENT_LOG.md` |
-| **Phase A · Week 3–4** | 第 3–4 周 | **静态手语 PyTorch MLP + 消融与 Bad Case 分析** | 对比传感器消融、同人 vs 跨佩戴泛化、混淆矩阵尸检 |
-| **Phase A · Week 5–6** | 第 5–6 周 | **ONNX 导出 + STM32Cube.AI 部署与四维端侧评测** | 上板实测准确率、Flash/RAM (KB)、单次推理耗时 (ms)、端到端延迟 |
-| **Phase B · Week 7–12** | 第 7–12 周 | **扩展至动态连续手语识别 + 软硬闭环联调与总报告** | 滑动窗口 + 动作激活检测 + 时序特征 MLP/轻量 1D-CNN + 状态机防抖 + 结题报告 |
+| **Phase A · 静态手语** | 第 1 周 | 传感器体检与现有数据摸底 | [weeks/week01_sensor_checkup](weeks/week01_sensor_checkup/README.md) |
+| **Phase A · 静态手语** | 第 2 周 | 规范建库、防泄露切分与预处理对照 | [weeks/week02_dataset_preprocess](weeks/week02_dataset_preprocess/README.md) |
+| **Phase A · 静态手语** | 第 3～4 周 | PyTorch 轻量 MLP、消融与 Bad Case 分析 | [weeks/week03_04_mlp_analysis](weeks/week03_04_mlp_analysis/README.md) |
+| **Phase A · 静态手语** | 第 5～6 周 | ONNX 导出 + STM32Cube.AI 实机四维评测 | [weeks/week05_06_stm32_onnx](weeks/week05_06_stm32_onnx/README.md) |
+| **Phase B · 动态连续手语** | 第 7～12 周 | 滑动窗口、动作激活检测、时序特征与防抖联调 | [weeks/week07_12_dynamic_sign](weeks/week07_12_dynamic_sign/README.md) |
 
----
+### 常用文档入口
+* 🏆 [满分作业填写示范（第 1 周）](docs/WEEK01_EXAMPLE_ANSWER.md)
+* 📖 [D-C-A-I 四步实验分析法与五条红线](docs/ANALYSIS_AND_REPORT_GUIDE.md)
+* 🐣 [零基础 5 分钟 Git/GitHub 交作业指南（第 2 周用）](docs/GIT_FOR_BEGINNERS.md)
+* 🔌 [硬件参数与 CSV 数据协议表](hardware/DATA_PROTOCOL.md)
+* 📒 [全组实验总账本（第 2 周起每次实验必填）](EXPERIMENT_LOG.md)
 
-## 🚀 同学 3 分钟快速上手（零基础友好双轨制）
-
-为了不让 Git 命令行劝退刚起步的同学，本仓库采用**“网页 Issue 交分析报告 + 渐进式 PR 交代码”**双轨制：
-
-1. **第 1 周立刻开始（零 Git 命令门槛）**：
-   * 在 GitHub 页面点击绿色按钮 `Code` → `Download ZIP`（或用 `git clone`）把仓库下载到本地。
-   * 安装依赖：`pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple`
-   * 按 [weeks/week01_sensor_checkup/README.md](weeks/week01_sensor_checkup/README.md) 跑通 `sensor_checkup.py` 得到 5 张高清图。
-   * 回到 GitHub 网页，点击顶部 **`Issues` → `New issue` → 选择 `📊 [第1周] 传感器体检与数据摸底提交单`**，直接把 `output/` 里的图片 `Ctrl+V` 贴进网页表单，逐空填写提交即可！
-2. **软硬协同遇到问题**：
-   * 发现丢帧、漂移、传感器异常时，凭波形图点击 **`Issues` → `New issue` → 选择 `🔧 [软硬协同] 硬件/固件/传感器问题反馈单`** 并 `@硬件老师` 或硬件同学。
-3. **第 2 周起提交代码、实验账本与个人报告**：
-   * 请先花 5 分钟阅读 [docs/GIT_FOR_BEGINNERS.md](docs/GIT_FOR_BEGINNERS.md)，把个人产出放入 `submissions/<姓名>/` 并提交 Pull Request，勾选自查红线等待老师审阅合并。
-
----
-
-## 📁 仓库目录导航
-
-```text
-EdgeAI-Glove-SignLanguage/
-├── .github/
-│   ├── ISSUE_TEMPLATE/             # 强制规范化的网页提交表单（第1周体检 / 通用实验分析 / 软硬协同反馈）
-│   └── PULL_REQUEST_TEMPLATE.md    # 提交代码与报告 PR 时的五条红线自查表
-├── docs/
-│   ├── ANALYSIS_AND_REPORT_GUIDE.md  # D-C-A-I 四步实验分析法 + 正反案例 + 五条打回红线（必读！）
-│   └── GIT_FOR_BEGINNERS.md          # 零基础本科生 5 分钟 Git/GitHub 交作业指南
-├── hardware/
-│   └── DATA_PROTOCOL.md            # 软硬交界面契约：STM32 型号、采样率、CSV 表头与物理单位定义
-├── weeks/
-│   ├── week01_sensor_checkup/      # [已上线] 第 1 周传感器体检画图 + 统计脚本 + 填空模板
-│   ├── week02_dataset_preprocess/  # [预告] 第 2 周规范建库与预处理对照
-│   ├── week03_04_mlp_analysis/     # [预告] 第 3~4 周 PyTorch MLP 与消融/Bad Case 分析
-│   ├── week05_06_stm32_onnx/       # [预告] 第 5~6 周 ONNX -> X-CUBE-AI -> STM32 部署评测
-│   └── week07_12_dynamic_sign/     # [预告] 第 7~12 周动态连续手语扩展
-├── submissions/                    # 同学们按个人/小组归档报告与专属脚本的目录
-├── EXPERIMENT_LOG.md               # 全组共享实验总账本（每次成功或失败实验均须登记！）
-├── requirements.txt                # Python 极简依赖清单
-└── .gitignore                      # 防止误传大 CSV 数据集、本地缓存和临时图
-```
-
----
-
-## 📏 老师批改的“五条一票打回红线”
-
-提交任何 Issue 或报告前请务必对照（详见 [docs/ANALYSIS_AND_REPORT_GUIDE.md](docs/ANALYSIS_AND_REPORT_GUIDE.md)）：
-1. **无坐标轴/无物理单位/无图注** → 打回；
-2. **只贴黑框终端截图、无整理后的表格与均值±标准差** → 打回；
-3. **未写清训练/测试集防泄露划分方式（同人随机打乱视为无效）** → 打回；
-4. **看图不说话（无“定量描述 + 物理/算法归因 + 下一步假设”）** → 打回；
-5. **只报喜不报忧、全篇无 Bad Case 或失败案例分析** → 打回。
+</details>
